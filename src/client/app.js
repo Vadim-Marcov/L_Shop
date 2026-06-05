@@ -5,8 +5,16 @@ import { deliveryHTML } from './pages/deliveryTemplate.js';
 
 const appContainer = document.getElementById('app');
 const DELIVERY_COST = 10;
-let isDeliveryRequired = false; 
+let isDeliveryRequired = false;
 
+/**
+ * Навигация между страницами приложения.
+ * Очищает контейнер и рендерит выбранную страницу.
+ *
+ * @async
+ * @param {string} page - Название страницы: "catalog", "auth", "cart", "delivery"
+ * @returns {Promise<void>}
+ */
 export async function navigateTo(page) {
     appContainer.innerHTML = '';
     const authStatus = await checkAuth();
@@ -19,14 +27,14 @@ export async function navigateTo(page) {
     if (page === 'catalog') {
         appContainer.innerHTML = catalogHTML;
         loadProducts();
-    } 
+    }
     else if (page === 'auth') {
         if (authStatus.authorized) {
             renderProfile(authStatus.email);
         } else {
             switchAuthMode('login');
         }
-    } 
+    }
     else if (page === 'cart') {
         appContainer.innerHTML = cartHTML;
         renderCart(authStatus.authorized);
@@ -37,6 +45,12 @@ export async function navigateTo(page) {
     }
 }
 
+/**
+ * Проверка статуса авторизации пользователя через API.
+ *
+ * @async
+ * @returns {Promise<{authorized: boolean, email?: string}>} Статус авторизации
+ */
 async function checkAuth() {
     try {
         const response = await fetch('/api/check-auth');
@@ -46,11 +60,24 @@ async function checkAuth() {
     }
 }
 
+/**
+ * Переключение между формами входа и регистрации.
+ *
+ * @param {string} mode - Режим: "login" или "register"
+ * @returns {void}
+ */
 function switchAuthMode(mode) {
     appContainer.innerHTML = getAuthHTML(mode);
     setupAuthForms();
 }
 
+/**
+ * Загрузка товаров с сервера и отображение каталога с фильтрацией.
+ * Поддерживает поиск, фильтр по категории, сортировку по цене и фильтр по наличию.
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function loadProducts() {
     const container = document.getElementById('products-container');
     if (!container) return;
@@ -67,17 +94,17 @@ async function loadProducts() {
         const applyAllFilters = () => {
             let filtered = [...allProducts];
             const query = searchInput ? searchInput.value.toLowerCase() : '';
-            
+
             if (query) {
-                filtered = filtered.filter(p => 
-                    p.title.toLowerCase().includes(query) || 
+                filtered = filtered.filter(p =>
+                    p.title.toLowerCase().includes(query) ||
                     p.description.toLowerCase().includes(query)
                 );
             }
 
             const category = categorySelect ? categorySelect.value : 'all';
             if (category !== 'all') filtered = filtered.filter(p => p.category === category);
-            
+
             if (stockCheckbox && stockCheckbox.checked) filtered = filtered.filter(p => p.inStock === true);
 
             const sortOrder = sortPriceSelect ? sortPriceSelect.value : '';
@@ -106,13 +133,19 @@ async function loadProducts() {
         if (categorySelect) categorySelect.addEventListener('change', applyAllFilters);
         if (sortPriceSelect) sortPriceSelect.addEventListener('change', applyAllFilters);
         if (stockCheckbox) stockCheckbox.addEventListener('change', applyAllFilters);
-        
+
         render(allProducts);
     } catch (err) {
         container.innerHTML = '<p>Ошибка загрузки товаров</p>';
     }
 }
 
+/**
+ * Привязка обработчиков событий к кнопкам "В корзину".
+ * Отправляет POST-запрос на сервер для добавления товара в корзину.
+ *
+ * @returns {void}
+ */
 function setupBuyButtons() {
     document.querySelectorAll('.buy-btn').forEach(btn => {
         btn.onclick = async () => {
@@ -128,6 +161,14 @@ function setupBuyButtons() {
     });
 }
 
+/**
+ * Отображение корзины пользователя.
+ * Загружает данные корзины с сервера и рендерит список товаров.
+ *
+ * @async
+ * @param {boolean} isAuthorized - Авторизован ли пользователь
+ * @returns {Promise<void>}
+ */
 async function renderCart(isAuthorized) {
     const itemsContainer = document.getElementById('cart-items');
     const totalPriceEl = document.getElementById('total-price');
@@ -173,7 +214,7 @@ async function renderCart(isAuthorized) {
         };
 
         if (deliveryCheckbox) deliveryCheckbox.onchange = updateUI;
-        
+
         if (itemsContainer) {
             itemsContainer.querySelectorAll('.qty-btn').forEach(btn => {
                 btn.onclick = () => updateCartItem(btn.dataset.id, btn.dataset.action);
@@ -192,6 +233,14 @@ async function renderCart(isAuthorized) {
     } catch (err) { console.error(err); }
 }
 
+/**
+ * Обновление элемента корзины (изменение количества или удаление).
+ *
+ * @async
+ * @param {string} productId - ID товара
+ * @param {string} action - Действие: "increase", "decrease" или "remove"
+ * @returns {Promise<void>}
+ */
 async function updateCartItem(productId, action) {
     if (action === 'remove') {
         await fetch(`/api/cart/${productId}`, { method: 'DELETE' });
@@ -202,9 +251,15 @@ async function updateCartItem(productId, action) {
             body: JSON.stringify({ productId, action })
         });
     }
-    renderCart(true); 
+    renderCart(true);
 }
 
+/**
+ * Настройка страницы оформления доставки.
+ * Управляет видимостью поля адреса и обработкой формы заказа.
+ *
+ * @returns {void}
+ */
 function setupDeliveryPage() {
     const form = document.getElementById('delivery-form');
     const backBtn = document.getElementById('back-to-cart');
@@ -241,7 +296,7 @@ function setupDeliveryPage() {
 
                 if (res.ok) {
                     alert('Заказ принят!');
-                    navigateTo('auth'); 
+                    navigateTo('auth');
                 } else {
                     alert('Ошибка при оформлении');
                 }
@@ -250,6 +305,12 @@ function setupDeliveryPage() {
     }
 }
 
+/**
+ * Отображение личного кабинета пользователя.
+ *
+ * @param {string} email - Email пользователя
+ * @returns {void}
+ */
 async function renderProfile(email) {
     appContainer.innerHTML = `
         <div class="profile-container">
@@ -265,23 +326,40 @@ async function renderProfile(email) {
     renderOrders();
 }
 
+/**
+ * Загрузка и отображение списка заказов пользователя.
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function renderOrders() {
     const section = document.getElementById('user-orders-section');
     if (!section) return;
     try {
         const response = await fetch('/api/orders');
         const orders = await response.json();
-        section.innerHTML = `<h3>Ваши заказы:</h3>` + (orders.length > 0 
+        section.innerHTML = `<h3>Ваши заказы:</h3>` + (orders.length > 0
             ? orders.map(o => `<div class="order-card">Заказ #${o.id} - ${o.totalPrice} BYN (${o.status})</div>`).join('')
             : '<p>Заказов нет.</p>');
     } catch (err) { console.error(err); }
 }
 
+/**
+ * Выход из аккаунта. Отправляет запрос на сервер и перенаправляет на каталог.
+ *
+ * @async
+ * @returns {Promise<void>}
+ */
 async function logout() {
     await fetch('/api/logout', { method: 'POST' });
     navigateTo('catalog');
 }
 
+/**
+ * Настройка обработчиков форм авторизации и регистрации.
+ *
+ * @returns {void}
+ */
 function setupAuthForms() {
     const regForm = document.getElementById('register-form');
     const loginForm = document.getElementById('login-form');
