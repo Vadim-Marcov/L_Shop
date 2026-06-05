@@ -1,3 +1,9 @@
+/**
+ * HTML-шаблон страницы оформления доставки.
+ * Содержит форму с полями телефона, email, адреса доставки и способа оплаты.
+ *
+ * @type {string}
+ */
 export const deliveryHTML = `
     <div class="delivery-container">
         <h2>Оформление доставки</h2>
@@ -6,7 +12,7 @@ export const deliveryHTML = `
                 <label>Контактный телефон:</label>
                 <input type="tel" id="delivery-phone" placeholder="+375 (__) ___-__-__" required>
             </div>
-            
+
             <div class="form-group">
                 <label>Email для чека:</label>
                 <input type="email" id="delivery-email-confirm" placeholder="example@mail.by" required>

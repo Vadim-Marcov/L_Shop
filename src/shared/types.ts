@@ -3,26 +3,39 @@ export interface Product {
     title: string;
     description: string;
     price: number;
-    category: string; 
-    inStock: boolean; 
+    category: string;
+    inStock: boolean;
+    count: number;
+    image: string;
 }
 
 export interface User {
     id: string;
     email: string;
-    password: string;   
+    password: string;
 }
 
 export interface CartItem {
-    product: Product;    
-    quantity: number;  
+    product: Product;
+    quantity: number;
+}
+
+export interface Cart {
+    userId: string;
+    items: CartItem[];
 }
 
 export interface Order {
-    id: string;       
-    userId: string;       
-    items: CartItem[];    
-    totalPrice: number;   
-    date: string;        
-    status: 'pending' | 'completed'; 
+    id: string;
+    userId: string;
+    items: CartItem[];
+    totalPrice: number;
+    date: string;
+    status: 'pending' | 'completed';
+    deliveryDetails: {
+        phone: string;
+        email: string;
+        address: string;
+        payment: string;
+    };
 }
