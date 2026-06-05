@@ -1,3 +1,9 @@
+/**
+ * Генерация HTML-формы авторизации или регистрации.
+ *
+ * @param {string} [mode="login"] - Режим формы: "login" для входа, "register" для регистрации
+ * @returns {string} HTML-строка с формой авторизации/регистрации
+ */
 export const getAuthHTML = (mode = 'login') => {
     if (mode === 'login') {
         return `
