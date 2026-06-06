@@ -2,35 +2,36 @@
  * HTML-шаблон страницы каталога товаров.
  * Содержит фильтры (поиск, категория, сортировка, наличие) и контейнер для карточек товаров.
  *
- * @type {string}
+ * @param {function(string): string} t - Функция перевода
+ * @returns {string} HTML-строка каталога
  */
-export const catalogHTML = `
+export const catalogHTML = (t) => `
     <div class="catalog-header">
-        <h2>Каталог товаров</h2>
+        <h2>${t('catalog.title')}</h2>
     </div>
-
+    
     <div class="filters">
-        <input type="text" id="search-input" placeholder="Поиск по названию или описанию...">
+        <input type="text" id="search-input" placeholder="${t('catalog.search_placeholder')}">
 
         <select id="category-filter">
-            <option value="all">Все категории</option>
-            <option value="одежда">Одежда</option>
-            <option value="аксессуары">Аксессуары</option>
+            <option value="all">${t('catalog.all_categories')}</option>
+            <option value="одежда">${t('catalog.category_clothing')}</option>
+            <option value="аксессуары">${t('catalog.category_accessories')}</option>
         </select>
 
         <select id="sort-price">
-            <option value="default">Сортировка</option>
-            <option value="low">Сначала дешевые</option>
-            <option value="high">Сначала дорогие</option>
+            <option value="default">${t('catalog.sort_default')}</option>
+            <option value="low">${t('catalog.sort_cheap')}</option>
+            <option value="high">${t('catalog.sort_expensive')}</option>
         </select>
 
         <label class="filter-stock">
             <input type="checkbox" id="stock-filter">
-            <span>В наличии</span>
+            <span>${t('catalog.in_stock')}</span>
         </label>
     </div>
 
     <div class="product-grid" id="products-container">
-        <p>Загрузка товаров...</p>
+        <p>${t('catalog.loading')}</p>
     </div>
 `;

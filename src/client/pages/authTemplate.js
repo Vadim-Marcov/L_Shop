@@ -2,18 +2,19 @@
  * Генерация HTML-формы авторизации или регистрации.
  *
  * @param {string} [mode="login"] - Режим формы: "login" для входа, "register" для регистрации
+ * @param {function(string): string} t - Функция перевода
  * @returns {string} HTML-строка с формой авторизации/регистрации
  */
-export const getAuthHTML = (mode = 'login') => {
+export const getAuthHTML = (mode = 'login', t) => {
     if (mode === 'login') {
         return `
             <div class="auth-container">
                 <form class="auth-form" id="login-form">
-                    <h2>Вход</h2>
+                    <h2>${t('auth.login_title')}</h2>
                     <input type="email" id="login-email" placeholder="Email" required>
-                    <input type="password" id="login-password" placeholder="Пароль" required>
-                    <button type="submit" class="btn">Войти</button>
-                    <p class="auth-switch">Нет аккаунта? <a href="#" id="to-register">Зарегистрироваться</a></p>
+                    <input type="password" id="login-password" placeholder="${t('auth.password_placeholder')}" required>
+                    <button type="submit" class="btn">${t('auth.login_btn')}</button>
+                    <p class="auth-switch">${t('auth.no_account')} <a href="#" id="to-register">${t('auth.register_link')}</a></p>
                 </form>
             </div>
         `;
@@ -21,11 +22,11 @@ export const getAuthHTML = (mode = 'login') => {
         return `
             <div class="auth-container">
                 <form class="auth-form" id="register-form" data-registration>
-                    <h2>Регистрация</h2>
+                    <h2>${t('auth.register_title')}</h2>
                     <input type="email" id="reg-email" placeholder="Email" required>
-                    <input type="password" id="reg-password" placeholder="Пароль" required>
-                    <button type="submit" class="btn">Зарегистрироваться</button>
-                    <p class="auth-switch">Уже есть аккаунт? <a href="#" id="to-login">Войти</a></p>
+                    <input type="password" id="reg-password" placeholder="${t('auth.password_placeholder')}" required>
+                    <button type="submit" class="btn">${t('auth.register_btn')}</button>
+                    <p class="auth-switch">${t('auth.has_account')} <a href="#" id="to-login">${t('auth.login_link')}</a></p>
                 </form>
             </div>
         `;
