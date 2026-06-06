@@ -7,6 +7,7 @@ export interface Product {
     inStock: boolean;
     count: number;
     image: string;
+    tags: string[];
 }
 
 export interface User {
@@ -38,4 +39,16 @@ export interface Order {
         address: string;
         payment: string;
     };
+}
+
+export interface TagWeight {
+    weight: number;
+    lastInteraction: number;
+}
+
+export interface UserRecommendation {
+    tags: Record<string, TagWeight>;
+    likedProducts: string[];
+    viewHistory: { productId: string; timestamp: number }[];
+    lastVisit: number;
 }
