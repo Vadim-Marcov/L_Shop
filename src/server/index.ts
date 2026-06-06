@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import swaggerUi from 'swagger-ui-express';
 import { db } from './db';
 import { setSafeCookie, clearSafeCookie, SESSION_COOKIE_NAME } from './auth';
+import { recordLike, recordUnlike, recordView, getRecommendations, mixWithRecommendations } from './recommendations';
 
 type Lang = 'ru' | 'en';
 type MessageParams = Record<string, string | number>;
@@ -856,6 +857,82 @@ app.get('/api/orders', async (req, res) => {
         res.json(userOrders);
     } catch (error) {
         res.status(500).json({ message: msg(req, "order.read_error") });
+    }
+});
+
+app.post('/api/like', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
+
+    const { productId } = req.body;
+    if (!productId) return res.status(400).json({ message: "productId обязателен" });
+
+    const products = await db.read('products');
+    const product = products.find((p: any) => p.id === productId);
+    if (!product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
+
+    await recordLike(userEmail, product);
+    res.json({ message: "ok" });
+});
+
+app.post('/api/unlike', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
+
+    const { productId } = req.body;
+    if (!productId) return res.status(400).json({ message: "productId обязателен" });
+
+    const products = await db.read('products');
+    const product = products.find((p: any) => p.id === productId);
+    if (!product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
+
+    await recordUnlike(userEmail, product);
+    res.json({ message: "ok" });
+});
+
+app.post('/api/view', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
+
+    const { productId } = req.body;
+    if (!productId) return res.status(400).json({ message: "productId обязателен" });
+
+    const products = await db.read('products');
+    const product = products.find((p: any) => p.id === productId);
+    if (!product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
+
+    await recordView(userEmail, product);
+    res.json({ message: "ok" });
+});
+
+app.get('/api/recommendations', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
+
+    try {
+        const products = await db.read('products');
+        const recommended = await getRecommendations(userEmail, products);
+        res.json(recommended);
+    } catch (error) {
+        res.status(500).json({ message: "Ошибка при получении рекомендаций" });
+    }
+});
+
+app.get('/api/products/mixed', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) {
+        const products = await db.read('products');
+        return res.json(products);
+    }
+
+    try {
+        const products = await db.read('products');
+        const recommended = await getRecommendations(userEmail, products);
+        const mixed = mixWithRecommendations(products, recommended);
+        res.json(mixed);
+    } catch (error) {
+        const products = await db.read('products');
+        res.json(products);
     }
 });
 
