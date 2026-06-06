@@ -8,6 +8,7 @@ const appContainer = document.getElementById('app');
 const DELIVERY_COST = 10;
 let isDeliveryRequired = false;
 let sessionConfirmed = false;
+let likedProductIds = new Set();
 
 /**
  *  * Навигация между страницами приложения.
@@ -157,25 +158,35 @@ async function loadProducts() {
     const stockCheckbox = document.getElementById('stock-filter');
 
     try {
-        const response = await fetch('/api/products', {
-            headers: { 'Accept-Language': getCurrentLang() }
-        });
-        const allProducts = await response.json();
+        const authStatus = await checkAuth();
+        let allProducts;
+
+        if (authStatus.authorized) {
+            const response = await fetch('/api/products/mixed', {
+                headers: { 'Accept-Language': getCurrentLang() }
+            });
+            allProducts = await response.json();
+        } else {
+            const response = await fetch('/api/products', {
+                headers: { 'Accept-Language': getCurrentLang() }
+            });
+            allProducts = await response.json();
+        }
 
         const applyAllFilters = () => {
             let filtered = [...allProducts];
             const query = searchInput ? searchInput.value.toLowerCase() : '';
-            
+
             if (query) {
-                filtered = filtered.filter(p => 
-                    p.title.toLowerCase().includes(query) || 
+                filtered = filtered.filter(p =>
+                    p.title.toLowerCase().includes(query) ||
                     p.description.toLowerCase().includes(query)
                 );
             }
 
             const category = categorySelect ? categorySelect.value : 'all';
             if (category !== 'all') filtered = filtered.filter(p => p.category === category);
-            
+
             if (stockCheckbox && stockCheckbox.checked) filtered = filtered.filter(p => p.inStock === true);
 
             const sortOrder = sortPriceSelect ? sortPriceSelect.value : '';
@@ -186,25 +197,33 @@ async function loadProducts() {
         };
 
         const render = (data) => {
-            container.innerHTML = data.map(p => `
+            container.innerHTML = data.map(p => {
+                const isLiked = likedProductIds.has(p.id);
+                return `
                 <div class="product-card" data-product-id="${p.id}" style="opacity: ${p.inStock ? 1 : 0.6}">
                     <img src="${p.image}" alt="${p.title}" class="product-img">
                     <h3 data-title>${p.title}</h3>
                     <p>${p.description}</p>
                     <p><strong><span data-price>${p.price}</span> ${t('currency')}</strong></p>
-                    <button class="btn buy-btn" data-id="${p.id}" ${!p.inStock ? 'disabled' : ''}>
-                        ${p.inStock ? t('catalog.add_to_cart') : t('catalog.waiting')}
-                    </button>
+                    <div class="product-card-actions">
+                        <button class="btn buy-btn" data-id="${p.id}" ${!p.inStock ? 'disabled' : ''}>
+                            ${p.inStock ? t('catalog.add_to_cart') : t('catalog.waiting')}
+                        </button>
+                        <button class="like-btn ${isLiked ? 'liked' : ''}" data-id="${p.id}" title="Нравится">
+                            ${isLiked ? '❤️' : '🤍'}
+                        </button>
+                    </div>
                 </div>
-            `).join('');
+            `}).join('');
             setupBuyButtons();
+            setupLikeButtons();
         };
 
         if (searchInput) searchInput.addEventListener('input', applyAllFilters);
         if (categorySelect) categorySelect.addEventListener('change', applyAllFilters);
         if (sortPriceSelect) sortPriceSelect.addEventListener('change', applyAllFilters);
         if (stockCheckbox) stockCheckbox.addEventListener('change', applyAllFilters);
-        
+
         render(allProducts);
     } catch (err) {
         container.innerHTML = `<p>${t('catalog.load_error')}</p>`;
@@ -220,6 +239,19 @@ async function loadProducts() {
 function setupBuyButtons() {
     document.querySelectorAll('.buy-btn').forEach(btn => {
         btn.onclick = async () => {
+            const authStatus = await checkAuth();
+            if (authStatus.authorized) {
+                try {
+                    await fetch('/api/view', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                        body: JSON.stringify({ productId: btn.dataset.id })
+                    });
+                } catch (err) {
+                    console.error('Ошибка записи просмотра:', err);
+                }
+            }
+
             const res = await fetch('/api/cart', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
@@ -228,6 +260,50 @@ function setupBuyButtons() {
             const data = await res.json();
             alert(data.message);
             if (res.status === 401) navigateTo('auth');
+        };
+    });
+}
+
+function setupLikeButtons() {
+    document.querySelectorAll('.like-btn').forEach(btn => {
+        btn.onclick = async (e) => {
+            e.stopPropagation();
+            const productId = btn.dataset.id;
+            const authStatus = await checkAuth();
+            if (!authStatus.authorized) {
+                navigateTo('auth');
+                return;
+            }
+
+            const isLiked = likedProductIds.has(productId);
+
+            try {
+                if (isLiked) {
+                    const res = await fetch('/api/unlike', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                        body: JSON.stringify({ productId })
+                    });
+                    if (res.ok) {
+                        likedProductIds.delete(productId);
+                        btn.textContent = '🤍';
+                        btn.classList.remove('liked');
+                    }
+                } else {
+                    const res = await fetch('/api/like', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                        body: JSON.stringify({ productId })
+                    });
+                    if (res.ok) {
+                        likedProductIds.add(productId);
+                        btn.textContent = '❤️';
+                        btn.classList.add('liked');
+                    }
+                }
+            } catch (err) {
+                console.error('Ошибка при лайке:', err);
+            }
         };
     });
 }
