@@ -7,7 +7,8 @@
     "category": "одежда",
     "inStock": true,
     "count": 5,
-    "image": "/images/hudi1.jpg"
+    "image": "/images/hudi1.jpg",
+    "tags": ["одежда", "верхняя-одежда", "программирование", "тёмная", "средний-ценовой", "худи"]
   },
   {
     "id": "2",
@@ -17,7 +18,8 @@
     "category": "одежда",
     "inStock": false,
     "count": 0,
-    "image": "/images/hudi2.jpg"
+    "image": "/images/hudi2.jpg",
+    "tags": ["одежда", "верхняя-одежда", "программирование", "светлая", "премиум", "худи"]
   },
   {
     "id": "3",
@@ -27,7 +29,8 @@
     "category": "аксессуары",
     "inStock": true,
     "count": 6,
-    "image": "/images/kepka1.jpg"
+    "image": "/images/kepka1.jpg",
+    "tags": ["аксессуары", "головной-убор", "программирование", "средний-ценовой", "кепка"]
   },
   {
     "id": "4",
@@ -37,7 +40,8 @@
     "category": "одежда",
     "inStock": true,
     "count": 11,
-    "image": "/images/tshirt1.jpg"
+    "image": "/images/tshirt1.jpg",
+    "tags": ["одежда", "верхняя-одежда", "программирование", "бюджетный", "футболка"]
   },
   {
     "id": "5",
@@ -47,7 +51,8 @@
     "category": "одежда",
     "inStock": true,
     "count": 18,
-    "image": "/images/socks1.jpg"
+    "image": "/images/socks1.jpg",
+    "tags": ["одежда", "нижнее-бельё", "программирование", "бюджетный", "носки"]
   },
   {
     "id": "6",
@@ -57,7 +62,8 @@
     "category": "аксессуары",
     "inStock": true,
     "count": 3,
-    "image": "/images/backpack1.jpg"
+    "image": "/images/backpack1.jpg",
+    "tags": ["аксессуары", "сумки", "программирование", "премиум", "рюкзак", "для-ноутбука"]
   },
   {
     "id": "7",
@@ -67,7 +73,8 @@
     "category": "одежда",
     "inStock": true,
     "count": 7,
-    "image": "/images/sweatshirt1.jpg"
+    "image": "/images/sweatshirt1.jpg",
+    "tags": ["одежда", "верхняя-одежда", "программирование", "средний-ценовой", "свитшот"]
   },
   {
     "id": "8",
@@ -77,6 +84,7 @@
     "category": "аксессуары",
     "inStock": false,
     "count": 0,
-    "image": "/images/glasses1.jpg"
+    "image": "/images/glasses1.jpg",
+    "tags": ["аксессуары", "защита", "программирование", "средний-ценовой", "очки"]
   }
 ]
