@@ -5,6 +5,80 @@ import swaggerUi from 'swagger-ui-express';
 import { db } from './db';
 import { setSafeCookie, clearSafeCookie, SESSION_COOKIE_NAME } from './auth';
 
+type Lang = 'ru' | 'en';
+type MessageParams = Record<string, string | number>;
+
+const serverMessages: Record<Lang, Record<string, string>> = {
+    ru: {
+        "product.read_error": "Ошибка при чтении товаров",
+        "auth.fill_all": "Заполните все поля",
+        "auth.user_exists": "Такой пользователь уже существует",
+        "auth.register_success": "Регистрация успешна!",
+        "auth.wrong_credentials": "Неверный логин или пароль!",
+        "auth.login_success": "Успешный вход!",
+        "auth.logout": "Вы вышли из системы",
+        "auth.unauthorized": "Не авторизован",
+        "auth.login_required": "Войдите, чтобы добавить в корзину",
+        "cart.product_not_found": "Товар не найден",
+        "cart.not_enough_stock": "Недостаточно товара на складе (макс: {count})",
+        "cart.out_of_stock": "Товара нет в наличии",
+        "cart.added": "Товар добавлен в корзину!",
+        "cart.max_stock": "Максимальное количество на складе: {count}",
+        "cart.empty": "Корзина пуста",
+        "cart.removed": "Товар удален",
+        "order.unauthorized": "Не авторизован",
+        "order.cart_empty": "Корзина пуста",
+        "order.not_enough": "Ошибка: товара \"{title}\" недостаточно на складе!",
+        "order.success": "Заказ успешно оформлен! Мы свяжемся с вами.",
+        "order.read_error": "Ошибка при чтении заказов",
+        "delivery.not_specified": "Не указан",
+        "delivery.pickup": "Самовывоз",
+    },
+    en: {
+        "product.read_error": "Error reading products",
+        "auth.fill_all": "Fill in all fields",
+        "auth.user_exists": "User already exists",
+        "auth.register_success": "Registration successful!",
+        "auth.wrong_credentials": "Invalid login or password!",
+        "auth.login_success": "Login successful!",
+        "auth.logout": "You have been logged out",
+        "auth.unauthorized": "Unauthorized",
+        "auth.login_required": "Sign in to add to cart",
+        "cart.product_not_found": "Product not found",
+        "cart.not_enough_stock": "Not enough stock (max: {count})",
+        "cart.out_of_stock": "Product is out of stock",
+        "cart.added": "Product added to cart!",
+        "cart.max_stock": "Maximum stock quantity: {count}",
+        "cart.empty": "Cart is empty",
+        "cart.removed": "Product removed",
+        "order.unauthorized": "Unauthorized",
+        "order.cart_empty": "Cart is empty",
+        "order.not_enough": "Error: not enough \"{title}\" in stock!",
+        "order.success": "Order placed successfully! We will contact you.",
+        "order.read_error": "Error reading orders",
+        "delivery.not_specified": "Not specified",
+        "delivery.pickup": "Pickup",
+    }
+};
+
+function getReqLang(req: any): Lang {
+    const cookieLang = req.cookies && req.cookies['user_lang'];
+    if (cookieLang && cookieLang in serverMessages) return cookieLang as Lang;
+    const acceptLang = req.headers['accept-language'] || '';
+    return acceptLang.toLowerCase().startsWith('ru') ? 'ru' : 'en';
+}
+
+function msg(req: any, key: string, params?: MessageParams): string {
+    const lang = getReqLang(req);
+    let text = serverMessages[lang][key] || key;
+    if (params) {
+        for (const [k, v] of Object.entries(params)) {
+            text = text.replace('{' + k + '}', String(v));
+        }
+    }
+    return text;
+}
+
 const app = express();
 const PORT = 3000;
 
@@ -480,36 +554,25 @@ app.get('/api/products', async (req, res) => {
         const products = await db.read('products');
         res.json(products);
     } catch (error) {
-        res.status(500).json({ message: "Ошибка при чтении товаров" });
+        res.status(500).json({ message: msg(req, "product.read_error") });
     }
 });
 
-/**
- * POST /api/register
- * Регистрация нового пользователя.
- *
- * @name RegisterUser
- * @route {POST} /api/register
- * @bodyparam {string} email - Email пользователя
- * @bodyparam {string} password - Пароль пользователя
- * @response {Object} 201 - Сообщение об успешной регистрации
- * @response {Object} 400 - Ошибка валидации или пользователь существует
- */
 app.post('/api/register', async (req, res) => {
     const { email, password } = req.body;
-    if (!email || !password) return res.status(400).json({ message: "Заполните все поля" });
+    if (!email || !password) return res.status(400).json({ message: msg(req, "auth.fill_all") });
 
     const users = await db.read('users');
     if (users.find((u: any) => u.email === email)) {
-        return res.status(400).json({ message: "Такой пользователь уже существует" });
+        return res.status(400).json({ message: msg(req, "auth.user_exists") });
     }
 
     const newUser = { id: Date.now().toString(), email, password };
     users.push(newUser);
     await db.write('users', users);
-
+    
     setSafeCookie(res, email);
-    res.status(201).json({ message: "Регистрация успешна!" });
+    res.status(201).json({ message: msg(req, "auth.register_success") });
 });
 
 /**
@@ -525,13 +588,13 @@ app.post('/api/register', async (req, res) => {
  */
 app.post('/api/login', async (req, res) => {
     const { email, password } = req.body;
-    const users = await db.read('users');
+    const users = await db.read('users'); 
     const user = users.find((u: any) => u.email === email && u.password === password);
 
-    if (!user) return res.status(401).json({ message: "Неверный логин или пароль!" });
+    if (!user) return res.status(401).json({ message: msg(req, "auth.wrong_credentials") });
 
     setSafeCookie(res, email);
-    res.json({ message: "Успешный вход!" });
+    res.json({ message: msg(req, "auth.login_success") });
 });
 
 /**
@@ -544,7 +607,7 @@ app.post('/api/login', async (req, res) => {
  */
 app.post('/api/logout', (req, res) => {
     clearSafeCookie(res);
-    res.json({ message: "Вы вышли из системы" });
+    res.json({ message: msg(req, "auth.logout") });
 });
 
 /**
@@ -576,7 +639,7 @@ app.get('/api/check-auth', (req, res) => {
  */
 app.get('/api/cart', async (req, res) => {
     const userEmail = req.cookies[SESSION_COOKIE_NAME];
-    if (!userEmail) return res.status(401).json({ message: "Не авторизован" });
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
 
     const allCarts = await db.read('carts');
     const userCart = allCarts.find((c: any) => c.userId === userEmail) || { userId: userEmail, items: [] };
@@ -597,14 +660,14 @@ app.get('/api/cart', async (req, res) => {
  */
 app.post('/api/cart', async (req, res) => {
     const userEmail = req.cookies[SESSION_COOKIE_NAME];
-    if (!userEmail) return res.status(401).json({ message: "Войдите, чтобы добавить в корзину" });
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.login_required") });
 
     const { productId } = req.body;
     const products = await db.read('products');
     const allCarts = await db.read('carts');
-
+    
     const product = products.find((p: any) => p.id === productId);
-    if (!product) return res.status(404).json({ message: "Товар не найден" });
+    if (!product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
 
     let userCart = allCarts.find((c: any) => c.userId === userEmail);
     if (!userCart) {
@@ -615,16 +678,16 @@ app.post('/api/cart', async (req, res) => {
     const existingItem = userCart.items.find((i: any) => i.product.id === productId);
     if (existingItem) {
         if (existingItem.quantity >= product.count) {
-            return res.status(400).json({ message: `Недостаточно товара на складе (макс: ${product.count})` });
+            return res.status(400).json({ message: msg(req, "cart.not_enough_stock", { count: product.count }) });
         }
         existingItem.quantity += 1;
     } else {
-        if (product.count < 1) return res.status(400).json({ message: "Товара нет в наличии" });
+        if (product.count < 1) return res.status(400).json({ message: msg(req, "cart.out_of_stock") });
         userCart.items.push({ product, quantity: 1 });
     }
 
     await db.write('carts', allCarts);
-    res.json({ message: "Товар добавлен в корзину!" });
+    res.json({ message: msg(req, "cart.added") });
 });
 
 /**
@@ -642,22 +705,22 @@ app.post('/api/cart', async (req, res) => {
  */
 app.put('/api/cart', async (req, res) => {
     const userEmail = req.cookies[SESSION_COOKIE_NAME];
-    if (!userEmail) return res.status(401).json({ message: "Не авторизован" });
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
 
-    const { productId, action } = req.body;
+    const { productId, action } = req.body; 
     const allCarts = await db.read('carts');
     const allProducts = await db.read('products');
     const userCart = allCarts.find((c: any) => c.userId === userEmail);
 
-    if (!userCart) return res.status(404).json({ message: "Корзина пуста" });
+    if (!userCart) return res.status(404).json({ message: msg(req, "cart.empty") });
 
     const item = userCart.items.find((i: any) => i.product.id === productId);
     const product = allProducts.find((p: any) => p.id === productId);
-    if (!item || !product) return res.status(404).json({ message: "Товар не найден" });
+    if (!item || !product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
 
     if (action === 'increase') {
         if (item.quantity >= product.count) {
-            return res.status(400).json({ message: `Максимальное количество на складе: ${product.count}` });
+            return res.status(400).json({ message: msg(req, "cart.max_stock", { count: product.count }) });
         }
         item.quantity += 1;
     } else if (action === 'decrease' && item.quantity > 1) {
@@ -680,7 +743,7 @@ app.put('/api/cart', async (req, res) => {
  */
 app.delete('/api/cart/:productId', async (req, res) => {
     const userEmail = req.cookies[SESSION_COOKIE_NAME];
-    if (!userEmail) return res.status(401).json({ message: "Не авторизован" });
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
 
     const { productId } = req.params;
     const allCarts = await db.read('carts');
@@ -690,7 +753,7 @@ app.delete('/api/cart/:productId', async (req, res) => {
         userCart.items = userCart.items.filter((i: any) => i.product.id !== productId);
         await db.write('carts', allCarts);
     }
-    res.json({ message: "Товар удален", cart: userCart });
+        res.json({ message: msg(req, "cart.removed"), cart: userCart });
 });
 
 /**
@@ -709,7 +772,7 @@ app.delete('/api/cart/:productId', async (req, res) => {
  */
 app.post('/api/orders', async (req, res) => {
     const userEmail = req.cookies[SESSION_COOKIE_NAME];
-    if (!userEmail) return res.status(401).json({ message: "Не авторизован" });
+    if (!userEmail) return res.status(401).json({ message: msg(req, "order.unauthorized") });
 
     const { phone, email, address, payment } = req.body;
 
@@ -720,14 +783,14 @@ app.post('/api/orders', async (req, res) => {
     const userCart = allCarts.find((c: any) => c.userId === userEmail);
 
     if (!userCart || userCart.items.length === 0) {
-        return res.status(400).json({ message: "Корзина пуста" });
+        return res.status(400).json({ message: msg(req, "order.cart_empty") });
     }
 
     for (const item of userCart.items) {
         const product = allProducts.find((p: any) => p.id === item.product.id);
         if (!product || product.count < item.quantity) {
             return res.status(400).json({
-                message: `Ошибка: товара "${item.product.title}" недостаточно на складе!`
+                message: msg(req, "order.not_enough", { title: item.product.title })
             });
         }
     }
@@ -743,7 +806,7 @@ app.post('/api/orders', async (req, res) => {
     });
 
     let totalPrice = userCart.items.reduce((sum: number, i: any) => sum + (i.product.price * i.quantity), 0);
-
+ 
     if (address && address !== 'Самовывоз') {
         totalPrice += 10;
     }
@@ -751,15 +814,15 @@ app.post('/api/orders', async (req, res) => {
     const newOrder = {
         id: Date.now().toString(),
         userId: userEmail,
-        items: [...userCart.items],
+        items: [...userCart.items], 
         totalPrice: totalPrice,
         date: new Date().toLocaleString('ru-RU'),
         status: 'pending',
         deliveryDetails: {
             phone: phone || '',
             email: email || '',
-            address: address || 'Не указан',
-            payment: payment || 'Не указан'
+            address: address || msg(req, "delivery.not_specified"),
+            payment: payment || msg(req, "delivery.not_specified")
         }
     };
 
@@ -770,7 +833,7 @@ app.post('/api/orders', async (req, res) => {
     await db.write('products', allProducts);
     await db.write('carts', allCarts);
 
-    res.json({ message: "Заказ успешно оформлен! Мы свяжемся с вами.", order: newOrder });
+    res.json({ message: msg(req, "order.success"), order: newOrder });
 });
 
 /**
@@ -785,14 +848,14 @@ app.post('/api/orders', async (req, res) => {
  */
 app.get('/api/orders', async (req, res) => {
     const userEmail = req.cookies[SESSION_COOKIE_NAME];
-    if (!userEmail) return res.status(401).json({ message: "Не авторизован" });
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
 
     try {
         const allOrders = await db.read('orders');
         const userOrders = allOrders.filter((o: any) => o.userId === userEmail);
         res.json(userOrders);
     } catch (error) {
-        res.status(500).json({ message: "Ошибка при чтении заказов" });
+        res.status(500).json({ message: msg(req, "order.read_error") });
     }
 });
 
