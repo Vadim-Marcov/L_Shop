@@ -2,45 +2,112 @@ import { catalogHTML } from './pages/catalogTemplate.js';
 import { getAuthHTML } from './pages/authTemplate.js';
 import { cartHTML } from './pages/cartTemplate.js';
 import { deliveryHTML } from './pages/deliveryTemplate.js';
+import { initLanguage, confirmLanguage, switchLanguage, t, getCurrentLang, getCurrentCountry } from './i18n/i18n.js';
 
 const appContainer = document.getElementById('app');
 const DELIVERY_COST = 10;
 let isDeliveryRequired = false;
+let sessionConfirmed = false;
 
 /**
- * Навигация между страницами приложения.
+ *  * Навигация между страницами приложения.
  * Очищает контейнер и рендерит выбранную страницу.
  *
  * @async
  * @param {string} page - Название страницы: "catalog", "auth", "cart", "delivery"
  * @returns {Promise<void>}
+ *
+ * Отображение всплывающей плашки выбора языка.
+ *
+ * @param {string} lang - Определённый язык ("ru" или "en")
+ * @param {string} country - Определённая страна пользователя
+ * @param {function} onConfirm - Колбэк при подтверждении языка
+ * @param {function} onSwitch - Колбэк при переключении языка
+ * @returns {void}
  */
+function showLangBanner(lang, country, onConfirm, onSwitch) {
+    const banner = document.getElementById('lang-banner');
+    const text = document.getElementById('lang-banner-text');
+    const confirmBtn = document.getElementById('lang-confirm');
+    const switchBtn = document.getElementById('lang-switch');
+    const closeBtn = document.getElementById('lang-close');
+
+    if (!banner || !text || !confirmBtn || !switchBtn) return;
+
+    if (lang === 'ru') {
+        text.textContent = `Вы из ${country}?`;
+        confirmBtn.textContent = 'Да, русский';
+        switchBtn.textContent = 'English';
+    } else {
+        text.textContent = `You from ${country}?`;
+        confirmBtn.textContent = 'Yes, English';
+        switchBtn.textContent = 'Русский';
+    }
+
+    confirmBtn.onclick = () => {
+        onConfirm();
+        banner.style.display = 'none';
+        sessionConfirmed = true;
+    };
+
+    switchBtn.onclick = () => {
+        onSwitch();
+        banner.style.display = 'none';
+        sessionConfirmed = true;
+    };
+
+    if (closeBtn) {
+        closeBtn.onclick = () => {
+            banner.style.display = 'none';
+        };
+    }
+
+    banner.style.display = 'block';
+}
+
+/**
+ * Обновление текстов навигации в соответствии с текущим языком.
+ *
+ * @returns {void}
+ */
+function applyPageTexts() {
+    const navAuthBtn = document.getElementById('nav-auth');
+    if (navAuthBtn) {
+        navAuthBtn.textContent = navAuthBtn.dataset.auth === 'true' ? t('nav.profile') : t('nav.auth');
+    }
+    const navCatalog = document.getElementById('nav-catalog');
+    if (navCatalog) navCatalog.textContent = t('nav.catalog');
+    const navCart = document.getElementById('nav-cart');
+    if (navCart) navCart.textContent = t('nav.cart');
+}
+
 export async function navigateTo(page) {
     appContainer.innerHTML = '';
     const authStatus = await checkAuth();
 
     const navAuthBtn = document.getElementById('nav-auth');
     if (navAuthBtn) {
-        navAuthBtn.textContent = authStatus.authorized ? 'Личный кабинет' : 'Войти';
+        navAuthBtn.dataset.auth = authStatus.authorized ? 'true' : 'false';
+        navAuthBtn.textContent = authStatus.authorized ? t('nav.profile') : t('nav.auth');
     }
 
     if (page === 'catalog') {
-        appContainer.innerHTML = catalogHTML;
+        appContainer.innerHTML = catalogHTML(t);
         loadProducts();
-    }
+    } 
     else if (page === 'auth') {
         if (authStatus.authorized) {
             renderProfile(authStatus.email);
         } else {
             switchAuthMode('login');
         }
-    }
+    } 
     else if (page === 'cart') {
-        appContainer.innerHTML = cartHTML;
+        appContainer.innerHTML = cartHTML(t);
         renderCart(authStatus.authorized);
     }
     else if (page === 'delivery') {
-        appContainer.innerHTML = deliveryHTML;
+        appContainer.innerHTML = deliveryHTML(t);
         setupDeliveryPage();
     }
 }
@@ -53,7 +120,9 @@ export async function navigateTo(page) {
  */
 async function checkAuth() {
     try {
-        const response = await fetch('/api/check-auth');
+        const response = await fetch('/api/check-auth', {
+            headers: { 'Accept-Language': getCurrentLang() }
+        });
         return await response.json();
     } catch (err) {
         return { authorized: false };
@@ -67,7 +136,7 @@ async function checkAuth() {
  * @returns {void}
  */
 function switchAuthMode(mode) {
-    appContainer.innerHTML = getAuthHTML(mode);
+    appContainer.innerHTML = getAuthHTML(mode, t);
     setupAuthForms();
 }
 
@@ -88,23 +157,25 @@ async function loadProducts() {
     const stockCheckbox = document.getElementById('stock-filter');
 
     try {
-        const response = await fetch('/api/products');
+        const response = await fetch('/api/products', {
+            headers: { 'Accept-Language': getCurrentLang() }
+        });
         const allProducts = await response.json();
 
         const applyAllFilters = () => {
             let filtered = [...allProducts];
             const query = searchInput ? searchInput.value.toLowerCase() : '';
-
+            
             if (query) {
-                filtered = filtered.filter(p =>
-                    p.title.toLowerCase().includes(query) ||
+                filtered = filtered.filter(p => 
+                    p.title.toLowerCase().includes(query) || 
                     p.description.toLowerCase().includes(query)
                 );
             }
 
             const category = categorySelect ? categorySelect.value : 'all';
             if (category !== 'all') filtered = filtered.filter(p => p.category === category);
-
+            
             if (stockCheckbox && stockCheckbox.checked) filtered = filtered.filter(p => p.inStock === true);
 
             const sortOrder = sortPriceSelect ? sortPriceSelect.value : '';
@@ -120,9 +191,9 @@ async function loadProducts() {
                     <img src="${p.image}" alt="${p.title}" class="product-img">
                     <h3 data-title>${p.title}</h3>
                     <p>${p.description}</p>
-                    <p><strong><span data-price>${p.price}</span> BYN</strong></p>
+                    <p><strong><span data-price>${p.price}</span> ${t('currency')}</strong></p>
                     <button class="btn buy-btn" data-id="${p.id}" ${!p.inStock ? 'disabled' : ''}>
-                        ${p.inStock ? 'В корзину' : 'Ожидается'}
+                        ${p.inStock ? t('catalog.add_to_cart') : t('catalog.waiting')}
                     </button>
                 </div>
             `).join('');
@@ -133,10 +204,10 @@ async function loadProducts() {
         if (categorySelect) categorySelect.addEventListener('change', applyAllFilters);
         if (sortPriceSelect) sortPriceSelect.addEventListener('change', applyAllFilters);
         if (stockCheckbox) stockCheckbox.addEventListener('change', applyAllFilters);
-
+        
         render(allProducts);
     } catch (err) {
-        container.innerHTML = '<p>Ошибка загрузки товаров</p>';
+        container.innerHTML = `<p>${t('catalog.load_error')}</p>`;
     }
 }
 
@@ -151,7 +222,7 @@ function setupBuyButtons() {
         btn.onclick = async () => {
             const res = await fetch('/api/cart', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
                 body: JSON.stringify({ productId: btn.dataset.id })
             });
             const data = await res.json();
@@ -176,17 +247,19 @@ async function renderCart(isAuthorized) {
     const deliveryCheckbox = document.getElementById('delivery-checkbox');
 
     if (!isAuthorized) {
-        appContainer.innerHTML = '<div class="container"><h2>Войдите в аккаунт для доступа к корзине</h2></div>';
+        appContainer.innerHTML = `<div class="container"><h2>${t('cart.login_required')}</h2></div>`;
         return;
     }
 
     try {
-        const res = await fetch('/api/cart');
+        const res = await fetch('/api/cart', {
+            headers: { 'Accept-Language': getCurrentLang() }
+        });
         const cart = await res.json();
         const items = cart.items || [];
 
         if (items.length === 0) {
-            if (itemsContainer) itemsContainer.innerHTML = '<h3>Корзина пуста</h3>';
+            if (itemsContainer) itemsContainer.innerHTML = `<h3>${t('cart.empty')}</h3>`;
             if (totalPriceEl) totalPriceEl.textContent = '0';
             if (checkoutBtn) checkoutBtn.disabled = true;
             return;
@@ -196,7 +269,7 @@ async function renderCart(isAuthorized) {
             itemsContainer.innerHTML = items.map(i => `
                 <div class="cart-item">
                     <span data-title="basket">${i.product.title} (${i.quantity} шт.)</span>
-                    <span><b data-price="basket">${i.product.price * i.quantity}</b> BYN</span>
+                    <span><b data-price="basket">${i.product.price * i.quantity}</b> ${t('currency')}</span>
                     <div>
                         <button class="qty-btn" data-id="${i.product.id}" data-action="decrease">-</button>
                         <button class="qty-btn" data-id="${i.product.id}" data-action="increase">+</button>
@@ -214,7 +287,7 @@ async function renderCart(isAuthorized) {
         };
 
         if (deliveryCheckbox) deliveryCheckbox.onchange = updateUI;
-
+        
         if (itemsContainer) {
             itemsContainer.querySelectorAll('.qty-btn').forEach(btn => {
                 btn.onclick = () => updateCartItem(btn.dataset.id, btn.dataset.action);
@@ -243,15 +316,18 @@ async function renderCart(isAuthorized) {
  */
 async function updateCartItem(productId, action) {
     if (action === 'remove') {
-        await fetch(`/api/cart/${productId}`, { method: 'DELETE' });
+        await fetch(`/api/cart/${productId}`, {
+            method: 'DELETE',
+            headers: { 'Accept-Language': getCurrentLang() }
+        });
     } else {
         await fetch('/api/cart', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
             body: JSON.stringify({ productId, action })
         });
     }
-    renderCart(true);
+    renderCart(true); 
 }
 
 /**
@@ -290,17 +366,17 @@ function setupDeliveryPage() {
             try {
                 const res = await fetch('/api/orders', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
                     body: JSON.stringify(orderData)
                 });
 
                 if (res.ok) {
-                    alert('Заказ принят!');
+                    alert(t('delivery.order_success'));
                     navigateTo('auth');
                 } else {
-                    alert('Ошибка при оформлении');
+                    alert(t('delivery.order_error'));
                 }
-            } catch (err) { alert('Ошибка сети'); }
+            } catch (err) { alert(t('delivery.network_error')); }
         };
     }
 }
@@ -314,9 +390,9 @@ function setupDeliveryPage() {
 async function renderProfile(email) {
     appContainer.innerHTML = `
         <div class="profile-container">
-            <h2>Личный кабинет</h2>
+            <h2>${t('profile.title')}</h2>
             <p>Email: <strong>${email}</strong></p>
-            <button class="btn" id="logout-btn">Выйти</button>
+            <button class="btn" id="logout-btn">${t('profile.logout')}</button>
             <hr>
             <div id="user-orders-section"></div>
         </div>
@@ -336,11 +412,14 @@ async function renderOrders() {
     const section = document.getElementById('user-orders-section');
     if (!section) return;
     try {
-        const response = await fetch('/api/orders');
+        const response = await fetch('/api/orders', {
+            headers: { 'Accept-Language': getCurrentLang() }
+        });
         const orders = await response.json();
-        section.innerHTML = `<h3>Ваши заказы:</h3>` + (orders.length > 0
-            ? orders.map(o => `<div class="order-card">Заказ #${o.id} - ${o.totalPrice} BYN (${o.status})</div>`).join('')
-            : '<p>Заказов нет.</p>');
+        const statusText = t('profile.status_pending');
+        section.innerHTML = `<h3>${t('profile.orders_title')}</h3>` + (orders.length > 0
+            ? orders.map(o => `<div class="order-card">${t('profile.order')} #${o.id} - ${o.totalPrice} ${t('currency')} (${statusText})</div>`).join('')
+            : `<p>${t('profile.no_orders')}</p>`);
     } catch (err) { console.error(err); }
 }
 
@@ -351,7 +430,10 @@ async function renderOrders() {
  * @returns {Promise<void>}
  */
 async function logout() {
-    await fetch('/api/logout', { method: 'POST' });
+    await fetch('/api/logout', {
+        method: 'POST',
+        headers: { 'Accept-Language': getCurrentLang() }
+    });
     navigateTo('catalog');
 }
 
@@ -375,15 +457,15 @@ function setupAuthForms() {
             try {
                 const res = await fetch(`/api/${mode}`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
                     body: JSON.stringify({ email, password })
                 });
                 if (res.ok) {
                     if (mode === 'register') {
-                        alert('Успешно! Теперь войдите.');
+                        alert(t('auth.register_success'));
                         switchAuthMode('login');
                     } else navigateTo('catalog');
-                } else alert('Ошибка авторизации');
+                } else alert(t('auth.login_error'));
             } catch (err) { console.error(err); }
         };
     };
@@ -391,6 +473,24 @@ function setupAuthForms() {
     if (regForm) handleAuth(regForm, 'register');
     if (loginForm) handleAuth(loginForm, 'login');
 }
+
+const langResult = initLanguage((newLang) => {
+    applyPageTexts();
+});
+
+if (langResult.detected && !sessionConfirmed) {
+    showLangBanner(
+        langResult.lang,
+        langResult.country,
+        () => { confirmLanguage(); },
+        () => {
+            switchLanguage(langResult.lang === 'ru' ? 'en' : 'ru');
+            navigateTo('catalog');
+        }
+    );
+}
+
+applyPageTexts();
 
 document.getElementById('nav-catalog').onclick = () => navigateTo('catalog');
 document.getElementById('nav-auth').onclick = () => navigateTo('auth');
