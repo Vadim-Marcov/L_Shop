@@ -402,6 +402,187 @@ body {
     opacity: 1;
 }
 
+/* ==================== АДМИНКА ==================== */
+
+/* Кнопка админки в навигации */
+.nav-admin-btn {
+    background-color: rgba(231, 76, 60, 0.15);
+    border: 1px solid rgba(231, 76, 60, 0.4);
+}
+
+.nav-admin-btn:hover {
+    background-color: rgba(231, 76, 60, 0.3);
+    border-color: var(--accent-color);
+}
+
+/* Контейнер действий на карточке товара (админ) */
+.admin-card-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    justify-content: center;
+}
+
+/* Страница админки */
+.admin-page {
+    max-width: 700px;
+    margin: 0 auto;
+}
+
+/* Контейнер формы товара */
+.admin-form-container {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+}
+
+.admin-form-container h2 {
+    color: var(--primary-color);
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+/* Форма товара */
+.admin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.admin-form .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.admin-form label {
+    font-weight: 600;
+    color: var(--primary-color);
+    font-size: 0.9rem;
+}
+
+.admin-form input,
+.admin-form select,
+.admin-form textarea {
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    outline: none;
+    font-family: inherit;
+}
+
+.admin-form input:focus,
+.admin-form select:focus,
+.admin-form textarea:focus {
+    border-color: var(--primary-color);
+}
+
+/* Выбор изображения с превью */
+.image-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.image-preview {
+    width: 100%;
+    min-height: 120px;
+    border: 2px dashed #ddd;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.image-preview img {
+    max-width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+}
+
+/* Действия формы (кнопки внизу) */
+.form-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 10px;
+}
+
+/* ==================== МОДИФИКАТОРЫ КНОПОК ==================== */
+/* Единая система кнопок: .btn + .btn-primary | .btn-success | .btn-danger | .btn-icon | .btn-edit | .btn-delete */
+
+.btn-primary {
+    background-color: var(--accent-color);
+}
+
+.btn-primary:hover {
+    background-color: var(--accent-hover);
+}
+
+.btn-success {
+    background-color: #27ae60;
+    width: auto;
+    padding: 10px 24px;
+    margin-bottom: 20px;
+}
+
+.btn-success:hover {
+    background-color: #219a52;
+}
+
+.btn-danger {
+    background-color: #e74c3c;
+}
+
+.btn-danger:hover {
+    background-color: #c0392b;
+}
+
+.btn-cancel {
+    background-color: #95a5a6;
+    flex: 1;
+}
+
+.btn-cancel:hover {
+    background-color: #7f8c8d;
+}
+
+/* Иконка-кнопка (компактная, без фона) */
+.btn-icon {
+    background: none;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.2s ease;
+    width: auto;
+    text-transform: none;
+    font-weight: normal;
+    color: var(--text-color);
+}
+
+.btn-icon:hover {
+    border-color: var(--accent-color);
+    background-color: rgba(231, 76, 60, 0.08);
+}
+
+/* Кнопка редактирования на карточке */
+.btn-edit:hover {
+    background-color: #3498db;
+    color: white;
+    border-color: #3498db;
+}
+
+/* Кнопка удаления на карточке */
+.btn-delete:hover {
+    background-color: #e74c3c;
+    color: white;
+    border-color: #e74c3c;
+}
+
 @media (max-width: 600px) {
     .filters {
         flex-direction: column;
