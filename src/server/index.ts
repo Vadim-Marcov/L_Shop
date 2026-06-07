@@ -1,9 +1,10 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 import cookieParser from 'cookie-parser';
 import swaggerUi from 'swagger-ui-express';
 import { db } from './db';
-import { setSafeCookie, clearSafeCookie, SESSION_COOKIE_NAME } from './auth';
+import { setSafeCookie, clearSafeCookie, SESSION_COOKIE_NAME, setAdminCookie, clearAdminCookie, ADMIN_COOKIE_NAME, ADMIN_EMAIL, ADMIN_PASSWORD, requireAdmin } from './auth';
 import { recordLike, recordUnlike, recordView, getRecommendations, mixWithRecommendations } from './recommendations';
 
 type Lang = 'ru' | 'en';
@@ -34,6 +35,16 @@ const serverMessages: Record<Lang, Record<string, string>> = {
         "order.read_error": "Ошибка при чтении заказов",
         "delivery.not_specified": "Не указан",
         "delivery.pickup": "Самовывоз",
+        "admin.login_title": "Вход для администратора",
+        "admin.login_success": "Вход выполнен как администратор",
+        "admin.wrong_credentials": "Неверный логин или пароль администратора",
+        "admin.logout": "Администратор вышел из системы",
+        "admin.access_denied": "Доступ запрещён",
+        "admin.product_created": "Товар успешно создан",
+        "admin.product_updated": "Товар успешно обновлён",
+        "admin.product_deleted": "Товар удалён",
+        "admin.product_not_found": "Товар не найден",
+        "admin.fill_required": "Заполните обязательные поля: название, цена, категория",
     },
     en: {
         "product.read_error": "Error reading products",
@@ -59,6 +70,16 @@ const serverMessages: Record<Lang, Record<string, string>> = {
         "order.read_error": "Error reading orders",
         "delivery.not_specified": "Not specified",
         "delivery.pickup": "Pickup",
+        "admin.login_title": "Admin Login",
+        "admin.login_success": "Logged in as administrator",
+        "admin.wrong_credentials": "Invalid admin login or password",
+        "admin.logout": "Administrator logged out",
+        "admin.access_denied": "Access denied",
+        "admin.product_created": "Product created successfully",
+        "admin.product_updated": "Product updated successfully",
+        "admin.product_deleted": "Product deleted",
+        "admin.product_not_found": "Product not found",
+        "admin.fill_required": "Fill required fields: title, price, category",
     }
 };
 
@@ -204,7 +225,7 @@ const swaggerDocument = {
             post: {
                 tags: ['Аутентификация'],
                 summary: 'Вход в аккаунт',
-                description: 'Авторизует пользователя по email и паролю, устанавливает cookie сессии',
+                description: 'Авторизует пользователя по email и паролю, устанавливает cookie сессии. Для администратора (admin@admin / admin123) дополнительно устанавливается cookie админ-сессии (30 мин).',
                 requestBody: {
                     required: true,
                     content: {
@@ -229,6 +250,7 @@ const swaggerDocument = {
                                     type: 'object',
                                     properties: {
                                         message: { type: 'string', example: 'Успешный вход!' },
+                                        isAdmin: { type: 'boolean', example: false },
                                     },
                                 },
                             },
@@ -276,7 +298,7 @@ const swaggerDocument = {
             get: {
                 tags: ['Аутентификация'],
                 summary: 'Проверка авторизации',
-                description: 'Проверяет, авторизован ли пользователь по cookie сессии',
+                description: 'Проверяет, авторизован ли пользователь по cookie сессии. Возвращает isAdmin: true, если активна админ-сессия.',
                 responses: {
                     '200': {
                         description: 'Статус авторизации',
@@ -287,6 +309,7 @@ const swaggerDocument = {
                                     properties: {
                                         authorized: { type: 'boolean', example: true },
                                         email: { type: 'string', example: 'user@mail.by' },
+                                        isAdmin: { type: 'boolean', example: false },
                                     },
                                 },
                             },
@@ -534,6 +557,176 @@ const swaggerDocument = {
                 },
             },
         },
+        '/api/admin/login': {
+            post: {
+                tags: ['Администрирование'],
+                summary: 'Вход администратора',
+                description: 'Авторизация администратора по захардкоженным учётным данным (admin@admin / admin123)',
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['email', 'password'],
+                                properties: {
+                                    email: { type: 'string', example: 'admin@admin' },
+                                    password: { type: 'string', example: 'admin123' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'Успешный вход, установлена cookie сессии (30 мин)' },
+                    '401': { description: 'Неверные учётные данные' },
+                },
+            },
+        },
+        '/api/admin/logout': {
+            post: {
+                tags: ['Администрирование'],
+                summary: 'Выход администратора',
+                description: 'Очищает cookie сессии администратора',
+                responses: {
+                    '200': { description: 'Выход выполнен' },
+                },
+            },
+        },
+        '/api/admin/check': {
+            get: {
+                tags: ['Администрирование'],
+                summary: 'Проверка сессии администратора',
+                description: 'Проверяет, активна ли сессия администратора',
+                responses: {
+                    '200': {
+                        description: 'Статус сессии',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        isAdmin: { type: 'boolean', example: true },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        '/api/admin/images': {
+            get: {
+                tags: ['Администрирование'],
+                summary: 'Список изображений из галереи',
+                description: 'Возвращает массив имён файлов изображений из папки /images',
+                responses: {
+                    '200': {
+                        description: 'Массив имён файлов',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'array',
+                                    items: { type: 'string', example: 'hudi1.jpg' },
+                                },
+                            },
+                        },
+                    },
+                    '403': { description: 'Доступ запрещён' },
+                },
+            },
+        },
+        '/api/admin/products': {
+            post: {
+                tags: ['Администрирование'],
+                summary: 'Создание товара',
+                description: 'Создаёт новый товар в каталоге (только для администратора)',
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['title', 'price', 'category'],
+                                properties: {
+                                    title: { type: 'string', example: 'Новый худи' },
+                                    description: { type: 'string', example: 'Описание товара' },
+                                    price: { type: 'number', example: 150 },
+                                    category: { type: 'string', example: 'одежда' },
+                                    image: { type: 'string', example: '/images/hudi1.jpg' },
+                                    count: { type: 'number', example: 10 },
+                                    tags: { type: 'array', items: { type: 'string' }, example: ['одежда', 'худи'] },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'Товар создан' },
+                    '400': { description: 'Не заполнены обязательные поля' },
+                    '403': { description: 'Доступ запрещён' },
+                },
+            },
+        },
+        '/api/admin/products/{id}': {
+            put: {
+                tags: ['Администрирование'],
+                summary: 'Редактирование товара',
+                description: 'Обновляет данные существующего товара (только для администратора)',
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        description: 'ID товара',
+                        schema: { type: 'string' },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                properties: {
+                                    title: { type: 'string' },
+                                    description: { type: 'string' },
+                                    price: { type: 'number' },
+                                    category: { type: 'string' },
+                                    image: { type: 'string' },
+                                    count: { type: 'number' },
+                                    tags: { type: 'array', items: { type: 'string' } },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'Товар обновлён' },
+                    '404': { description: 'Товар не найден' },
+                    '403': { description: 'Доступ запрещён' },
+                },
+            },
+            delete: {
+                tags: ['Администрирование'],
+                summary: 'Удаление товара',
+                description: 'Удаляет товар из каталога (только для администратора)',
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        description: 'ID товара',
+                        schema: { type: 'string' },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'Товар удалён' },
+                    '404': { description: 'Товар не найден' },
+                    '403': { description: 'Доступ запрещён' },
+                },
+            },
+        },
     },
 };
 
@@ -568,10 +761,10 @@ app.post('/api/register', async (req, res) => {
         return res.status(400).json({ message: msg(req, "auth.user_exists") });
     }
 
-    const newUser = { id: Date.now().toString(), email, password };
+    const newUser = { id: Date.now().toString(), email, password, role: 'user' };
     users.push(newUser);
     await db.write('users', users);
-    
+
     setSafeCookie(res, email);
     res.status(201).json({ message: msg(req, "auth.register_success") });
 });
@@ -579,28 +772,38 @@ app.post('/api/register', async (req, res) => {
 /**
  * POST /api/login
  * Авторизация пользователя.
+ * Если переданы учётные данные администратора (admin@admin / admin123),
+ * устанавливается дополнительная cookie сессии администратора (30 мин).
  *
  * @name LoginUser
  * @route {POST} /api/login
  * @bodyparam {string} email - Email пользователя
  * @bodyparam {string} password - Пароль пользователя
- * @response {Object} 200 - Сообщение об успешном входе
+ * @response {Object} 200 - Сообщение об успешном входе, isAdmin: true для админа
  * @response {Object} 401 - Неверный логин или пароль
  */
 app.post('/api/login', async (req, res) => {
     const { email, password } = req.body;
-    const users = await db.read('users'); 
-    const user = users.find((u: any) => u.email === email && u.password === password);
 
-    if (!user) return res.status(401).json({ message: msg(req, "auth.wrong_credentials") });
+    const isAdmin = (email === ADMIN_EMAIL && password === ADMIN_PASSWORD);
+
+    if (!isAdmin) {
+        const users = await db.read('users');
+        const user = users.find((u: any) => u.email === email && u.password === password);
+        if (!user) return res.status(401).json({ message: msg(req, "auth.wrong_credentials") });
+    }
 
     setSafeCookie(res, email);
-    res.json({ message: msg(req, "auth.login_success") });
+    if (isAdmin) {
+        setAdminCookie(res);
+    }
+
+    res.json({ message: msg(req, "auth.login_success"), isAdmin });
 });
 
 /**
  * POST /api/logout
- * Выход из системы (очистка cookie сессии).
+ * Выход из системы (очистка cookie сессии и админ-сессии).
  *
  * @name LogoutUser
  * @route {POST} /api/logout
@@ -608,24 +811,28 @@ app.post('/api/login', async (req, res) => {
  */
 app.post('/api/logout', (req, res) => {
     clearSafeCookie(res);
+    clearAdminCookie(res);
     res.json({ message: msg(req, "auth.logout") });
 });
 
 /**
  * GET /api/check-auth
  * Проверка статуса авторизации пользователя.
+ * Возвращает isAdmin: true, если активна сессия администратора.
  *
  * @name CheckAuth
  * @route {GET} /api/check-auth
  * @response {boolean} authorized - Авторизован ли пользователь
  * @response {string} [email] - Email пользователя (если авторизован)
+ * @response {boolean} isAdmin - Является ли пользователь админом
  */
 app.get('/api/check-auth', (req, res) => {
     const sessionId = req.cookies[SESSION_COOKIE_NAME];
+    const adminSession = req.cookies[ADMIN_COOKIE_NAME];
     if (sessionId) {
-        res.json({ authorized: true, email: sessionId });
+        res.json({ authorized: true, email: sessionId, isAdmin: !!adminSession });
     } else {
-        res.json({ authorized: false });
+        res.json({ authorized: false, isAdmin: false });
     }
 });
 
@@ -934,6 +1141,137 @@ app.get('/api/products/mixed', async (req, res) => {
         const products = await db.read('products');
         res.json(products);
     }
+});
+
+// ==================== АДМИНСКИЕ API ====================
+
+/**
+ * POST /api/admin/login
+ * Вход администратора (устаревший, используйте /api/login).
+ * @deprecated Используйте POST /api/login с учётными данными администратора.
+ */
+app.post('/api/admin/login', (req, res) => {
+    const { email, password } = req.body;
+    if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+        setAdminCookie(res);
+        res.json({ message: msg(req, "admin.login_success") });
+    } else {
+        res.status(401).json({ message: msg(req, "admin.wrong_credentials") });
+    }
+});
+
+/**
+ * POST /api/admin/logout
+ * Выход администратора (устаревший, используйте /api/logout).
+ * @deprecated Используйте POST /api/logout — он очищает и админ-сессию тоже.
+ */
+app.post('/api/admin/logout', (req, res) => {
+    clearAdminCookie(res);
+    res.json({ message: msg(req, "admin.logout") });
+});
+
+/**
+ * GET /api/admin/check
+ * Проверка сессии администратора.
+ */
+app.get('/api/admin/check', (req, res) => {
+    const adminSession = req.cookies[ADMIN_COOKIE_NAME];
+    res.json({ isAdmin: !!adminSession });
+});
+
+/**
+ * GET /api/admin/images
+ * Получение списка доступных изображений из галереи.
+ */
+app.get('/api/admin/images', requireAdmin, (req, res) => {
+    const imagesDir = path.join(__dirname, '../client/images');
+    try {
+        const files = fs.readdirSync(imagesDir);
+        const images = files.filter(f =>
+            /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f)
+        );
+        res.json(images);
+    } catch (error) {
+        res.json([]);
+    }
+});
+
+/**
+ * POST /api/admin/products
+ * Создание нового товара (только админ).
+ */
+app.post('/api/admin/products', requireAdmin, async (req, res) => {
+    const { title, description, price, category, image, count, tags } = req.body;
+
+    if (!title || !price || !category) {
+        return res.status(400).json({ message: msg(req, "admin.fill_required") });
+    }
+
+    const products = await db.read('products');
+    const newProduct = {
+        id: Date.now().toString(),
+        title,
+        description: description || '',
+        price: Number(price),
+        category,
+        inStock: Number(count) > 0,
+        count: Number(count) || 0,
+        image: image || '/images/default.jpg',
+        tags: Array.isArray(tags) ? tags : []
+    };
+
+    products.push(newProduct);
+    await db.write('products', products);
+
+    res.status(201).json({ message: msg(req, "admin.product_created"), product: newProduct });
+});
+
+/**
+ * PUT /api/admin/products/:id
+ * Редактирование товара (только админ).
+ */
+app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { title, description, price, category, image, count, tags } = req.body;
+
+    const products = await db.read('products');
+    const product = products.find((p: any) => p.id === id);
+
+    if (!product) {
+        return res.status(404).json({ message: msg(req, "admin.product_not_found") });
+    }
+
+    if (title) product.title = title;
+    if (description !== undefined) product.description = description;
+    if (price !== undefined) product.price = Number(price);
+    if (category) product.category = category;
+    if (image) product.image = image;
+    if (count !== undefined) {
+        product.count = Number(count);
+        product.inStock = product.count > 0;
+    }
+    if (Array.isArray(tags)) product.tags = tags;
+
+    await db.write('products', products);
+    res.json({ message: msg(req, "admin.product_updated"), product });
+});
+
+/**
+ * DELETE /api/admin/products/:id
+ * Удаление товара (только админ).
+ */
+app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const products = await db.read('products');
+    const index = products.findIndex((p: any) => p.id === id);
+
+    if (index === -1) {
+        return res.status(404).json({ message: msg(req, "admin.product_not_found") });
+    }
+
+    products.splice(index, 1);
+    await db.write('products', products);
+    res.json({ message: msg(req, "admin.product_deleted") });
 });
 
 app.listen(PORT, () => {
