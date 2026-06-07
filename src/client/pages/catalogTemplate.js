@@ -5,9 +5,10 @@
  * @param {function(string): string} t - Функция перевода
  * @returns {string} HTML-строка каталога
  */
-export const catalogHTML = (t) => `
+export const catalogHTML = (t, isAdmin = false) => `
     <div class="catalog-header">
         <h2>${t('catalog.title')}</h2>
+        ${isAdmin ? `<button class="btn btn-success" id="admin-add-product-btn">${t('admin.add_product_btn')}</button>` : ''}
     </div>
     
     <div class="filters">

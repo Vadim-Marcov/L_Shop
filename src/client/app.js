@@ -1,23 +1,82 @@
+/**
+ * @typedef {Object} Product
+ * @property {string} id - Уникальный идентификатор товара
+ * @property {string} title - Название товара
+ * @property {string} description - Описание товара
+ * @property {number} price - Цена товара
+ * @property {string} category - Категория товара
+ * @property {boolean} inStock - Наличие на складе
+ * @property {number} count - Количество на складе
+ * @property {string} image - Путь к изображению
+ * @property {string[]} tags - Массив тегов товара
+ */
+
+/**
+ * @typedef {Object} CartItem
+ * @property {Product} product - Товар
+ * @property {number} quantity - Количество в корзине
+ */
+
+/**
+ * @typedef {Object} Cart
+ * @property {string} userId - Email пользователя
+ * @property {CartItem[]} items - Массив товаров в корзине
+ */
+
+/**
+ * @typedef {Object} Order
+ * @property {string} id - Уникальный идентификатор заказа
+ * @property {string} userId - Email пользователя
+ * @property {CartItem[]} items - Товары в заказе
+ * @property {number} totalPrice - Общая стоимость
+ * @property {string} date - Дата заказа
+ * @property {'pending'|'completed'} status - Статус заказа
+ * @property {Object} deliveryDetails - Детали доставки
+ * @property {string} deliveryDetails.phone - Телефон
+ * @property {string} deliveryDetails.email - Email
+ * @property {string} deliveryDetails.address - Адрес
+ * @property {string} deliveryDetails.payment - Способ оплаты
+ */
+
+/**
+ * @typedef {Object} AuthResponse
+ * @property {boolean} authorized - Авторизован ли пользователь
+ * @property {string} [email] - Email пользователя
+ */
+
+/**
+ * @typedef {Object} MessageResponse
+ * @property {string} message - Сообщение от сервера
+ */
+
+/**
+ * @typedef {Object} ProductResponse
+ * @property {string} message - Сообщение от сервера
+ * @property {Product} product - Объект товара
+ */
+
+/**
+ * @typedef {Object} AdminCheckResponse
+ * @property {boolean} isAdmin - Является ли пользователь админом
+ */
+
 import { catalogHTML } from './pages/catalogTemplate.js';
 import { getAuthHTML } from './pages/authTemplate.js';
 import { cartHTML } from './pages/cartTemplate.js';
 import { deliveryHTML } from './pages/deliveryTemplate.js';
+import { getAdminProductFormHTML } from './pages/adminProductForm.js';
 import { initLanguage, confirmLanguage, switchLanguage, t, getCurrentLang, getCurrentCountry } from './i18n/i18n.js';
 
+/** @type {HTMLElement} */
 const appContainer = document.getElementById('app');
 const DELIVERY_COST = 10;
 let isDeliveryRequired = false;
 let sessionConfirmed = false;
+/** @type {Set<string>} */
 let likedProductIds = new Set();
+let isAdmin = false;
 
 /**
- *  * Навигация между страницами приложения.
- * Очищает контейнер и рендерит выбранную страницу.
- *
- * @async
- * @param {string} page - Название страницы: "catalog", "auth", "cart", "delivery"
- * @returns {Promise<void>}
- *
  * Отображение всплывающей плашки выбора языка.
  *
  * @param {string} lang - Определённый язык ("ru" или "en")
@@ -68,6 +127,7 @@ function showLangBanner(lang, country, onConfirm, onSwitch) {
 
 /**
  * Обновление текстов навигации в соответствии с текущим языком.
+ * Обновляет подписи кнопок: Каталог, Корзина, Профиль/Войти, Админ.
  *
  * @returns {void}
  */
@@ -82,9 +142,39 @@ function applyPageTexts() {
     if (navCart) navCart.textContent = t('nav.cart');
 }
 
+/**
+ * Проверка статуса админ-сессии через API.
+ * Обновляет глобальную переменную isAdmin.
+ *
+ * @async
+ * @returns {Promise<boolean>} true если текущая сессия — админ
+ */
+async function checkAdmin() {
+    try {
+        const response = await fetch('/api/admin/check');
+        /** @type {AdminCheckResponse} */
+        const data = await response.json();
+        isAdmin = data.isAdmin;
+        return data.isAdmin;
+    } catch (err) {
+        isAdmin = false;
+        return false;
+    }
+}
+
+/**
+ * Навигация между страницами приложения.
+ * Очищает контейнер и рендерит выбранную страницу.
+ * Перед рендером обновляет статус авторизации и админ-сессии.
+ *
+ * @async
+ * @param {string} page - Название страницы: "catalog", "auth", "cart", "delivery", "admin-login", "admin-form"
+ * @returns {Promise<void>}
+ */
 export async function navigateTo(page) {
     appContainer.innerHTML = '';
     const authStatus = await checkAuth();
+    await checkAdmin();
 
     const navAuthBtn = document.getElementById('nav-auth');
     if (navAuthBtn) {
@@ -93,16 +183,21 @@ export async function navigateTo(page) {
     }
 
     if (page === 'catalog') {
-        appContainer.innerHTML = catalogHTML(t);
+        appContainer.innerHTML = catalogHTML(t, isAdmin);
         loadProducts();
-    } 
+        if (isAdmin) {
+            document.getElementById('admin-add-product-btn')?.addEventListener('click', () => {
+                renderAdminProductForm(null);
+            });
+        }
+    }
     else if (page === 'auth') {
         if (authStatus.authorized) {
             renderProfile(authStatus.email);
         } else {
             switchAuthMode('login');
         }
-    } 
+    }
     else if (page === 'cart') {
         appContainer.innerHTML = cartHTML(t);
         renderCart(authStatus.authorized);
@@ -111,13 +206,16 @@ export async function navigateTo(page) {
         appContainer.innerHTML = deliveryHTML(t);
         setupDeliveryPage();
     }
+    else if (page === 'admin-form') {
+        await renderAdminProductForm();
+    }
 }
 
 /**
  * Проверка статуса авторизации пользователя через API.
  *
  * @async
- * @returns {Promise<{authorized: boolean, email?: string}>} Статус авторизации
+ * @returns {Promise<AuthResponse>} Статус авторизации
  */
 async function checkAuth() {
     try {
@@ -132,6 +230,7 @@ async function checkAuth() {
 
 /**
  * Переключение между формами входа и регистрации.
+ * Рендерит выбранную форму и привязывает обработчики.
  *
  * @param {string} mode - Режим: "login" или "register"
  * @returns {void}
@@ -143,6 +242,8 @@ function switchAuthMode(mode) {
 
 /**
  * Загрузка товаров с сервера и отображение каталога с фильтрацией.
+ * Для авторизованных пользователей загружает каталог с рекомендациями.
+ * Для админа на каждой карточке добавляются кнопки «Редактировать» и «Удалить».
  * Поддерживает поиск, фильтр по категории, сортировку по цене и фильтр по наличию.
  *
  * @async
@@ -159,6 +260,7 @@ async function loadProducts() {
 
     try {
         const authStatus = await checkAuth();
+        /** @type {Product[]} */
         let allProducts;
 
         if (authStatus.authorized) {
@@ -173,6 +275,12 @@ async function loadProducts() {
             allProducts = await response.json();
         }
 
+        /**
+         * Применение всех фильтров и сортировки к списку товаров.
+         * Вызывает render() с отфильтрованными данными.
+         *
+         * @returns {void}
+         */
         const applyAllFilters = () => {
             let filtered = [...allProducts];
             const query = searchInput ? searchInput.value.toLowerCase() : '';
@@ -196,9 +304,22 @@ async function loadProducts() {
             render(filtered);
         };
 
+        /**
+         * Рендер карточек товаров в контейнер.
+         * Для админа добавляет кнопки редактирования и удаления.
+         *
+         * @param {Product[]} data - Массив товаров для отображения
+         * @returns {void}
+         */
         const render = (data) => {
             container.innerHTML = data.map(p => {
                 const isLiked = likedProductIds.has(p.id);
+                const adminButtons = isAdmin ? `
+                    <div class="admin-card-actions">
+                        <button class="btn btn-icon btn-edit" data-id="${p.id}" title="${t('admin.edit_btn')}">${t('admin.edit_btn')}</button>
+                        <button class="btn btn-icon btn-delete" data-id="${p.id}" title="${t('admin.delete_btn')}">${t('admin.delete_btn')}</button>
+                    </div>
+                ` : '';
                 return `
                 <div class="product-card" data-product-id="${p.id}" style="opacity: ${p.inStock ? 1 : 0.6}">
                     <img src="${p.image}" alt="${p.title}" class="product-img">
@@ -206,17 +327,19 @@ async function loadProducts() {
                     <p>${p.description}</p>
                     <p><strong><span data-price>${p.price}</span> ${t('currency')}</strong></p>
                     <div class="product-card-actions">
-                        <button class="btn buy-btn" data-id="${p.id}" ${!p.inStock ? 'disabled' : ''}>
+                        <button class="btn btn-primary buy-btn" data-id="${p.id}" ${!p.inStock ? 'disabled' : ''}>
                             ${p.inStock ? t('catalog.add_to_cart') : t('catalog.waiting')}
                         </button>
-                        <button class="like-btn ${isLiked ? 'liked' : ''}" data-id="${p.id}" title="Нравится">
+                        <button class="btn btn-icon like-btn ${isLiked ? 'liked' : ''}" data-id="${p.id}" title="Нравится">
                             ${isLiked ? '❤️' : '🤍'}
                         </button>
                     </div>
+                    ${adminButtons}
                 </div>
             `}).join('');
             setupBuyButtons();
             setupLikeButtons();
+            setupAdminCardButtons();
         };
 
         if (searchInput) searchInput.addEventListener('input', applyAllFilters);
@@ -231,8 +354,49 @@ async function loadProducts() {
 }
 
 /**
+ * Привязка обработчиков к кнопкам админа на карточках товаров.
+ * Кнопка «Редактировать» → переход на форму редактирования.
+ * Кнопка «Удалить» → подтверждение + DELETE-запрос.
+ *
+ * @returns {void}
+ */
+function setupAdminCardButtons() {
+    document.querySelectorAll('.btn-edit').forEach(btn => {
+        btn.onclick = async (e) => {
+            e.stopPropagation();
+            const productId = btn.dataset.id;
+            await renderAdminProductForm(productId);
+        };
+    });
+
+    document.querySelectorAll('.btn-delete').forEach(btn => {
+        btn.onclick = async (e) => {
+            e.stopPropagation();
+            if (!confirm(t('admin.delete_confirm'))) return;
+            const productId = btn.dataset.id;
+            try {
+                const res = await fetch(`/api/admin/products/${productId}`, {
+                    method: 'DELETE',
+                    headers: { 'Accept-Language': getCurrentLang() }
+                });
+                if (res.ok) {
+                    navigateTo('catalog');
+                } else {
+                    /** @type {MessageResponse} */
+                    const data = await res.json();
+                    alert(data.message);
+                }
+            } catch (err) {
+                alert('Ошибка сети');
+            }
+        };
+    });
+}
+
+/**
  * Привязка обработчиков событий к кнопкам "В корзину".
  * Отправляет POST-запрос на сервер для добавления товара в корзину.
+ * Для авторизованных также записывает просмотр товара.
  *
  * @returns {void}
  */
@@ -257,6 +421,7 @@ function setupBuyButtons() {
                 headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
                 body: JSON.stringify({ productId: btn.dataset.id })
             });
+            /** @type {MessageResponse} */
             const data = await res.json();
             alert(data.message);
             if (res.status === 401) navigateTo('auth');
@@ -264,6 +429,13 @@ function setupBuyButtons() {
     });
 }
 
+/**
+ * Привязка обработчиков к кнопкам лайка.
+ * Переключает состояние лайка (like/unlike) и отправляет запрос на сервер.
+ * Если пользователь не авторизован — перенаправляет на страницу входа.
+ *
+ * @returns {void}
+ */
 function setupLikeButtons() {
     document.querySelectorAll('.like-btn').forEach(btn => {
         btn.onclick = async (e) => {
@@ -311,6 +483,7 @@ function setupLikeButtons() {
 /**
  * Отображение корзины пользователя.
  * Загружает данные корзины с сервера и рендерит список товаров.
+ * Управляет чекбоксом доставки и расчётом итоговой суммы.
  *
  * @async
  * @param {boolean} isAuthorized - Авторизован ли пользователь
@@ -331,6 +504,7 @@ async function renderCart(isAuthorized) {
         const res = await fetch('/api/cart', {
             headers: { 'Accept-Language': getCurrentLang() }
         });
+        /** @type {Cart} */
         const cart = await res.json();
         const items = cart.items || [];
 
@@ -347,14 +521,19 @@ async function renderCart(isAuthorized) {
                     <span data-title="basket">${i.product.title} (${i.quantity} шт.)</span>
                     <span><b data-price="basket">${i.product.price * i.quantity}</b> ${t('currency')}</span>
                     <div>
-                        <button class="qty-btn" data-id="${i.product.id}" data-action="decrease">-</button>
-                        <button class="qty-btn" data-id="${i.product.id}" data-action="increase">+</button>
-                        <button class="remove-btn" data-id="${i.product.id}" style="color:red">✕</button>
+                        <button class="btn btn-icon qty-btn" data-id="${i.product.id}" data-action="decrease">-</button>
+                        <button class="btn btn-icon qty-btn" data-id="${i.product.id}" data-action="increase">+</button>
+                        <button class="btn btn-icon btn-delete remove-btn" data-id="${i.product.id}">✕</button>
                     </div>
                 </div>
             `).join('');
         }
 
+        /**
+         * Пересчёт итоговой суммы с учётом доставки.
+         *
+         * @returns {void}
+         */
         const updateUI = () => {
             let sum = items.reduce((acc, i) => acc + (i.product.price * i.quantity), 0);
             if (deliveryCheckbox && deliveryCheckbox.checked) sum += DELIVERY_COST;
@@ -363,7 +542,7 @@ async function renderCart(isAuthorized) {
         };
 
         if (deliveryCheckbox) deliveryCheckbox.onchange = updateUI;
-        
+
         if (itemsContainer) {
             itemsContainer.querySelectorAll('.qty-btn').forEach(btn => {
                 btn.onclick = () => updateCartItem(btn.dataset.id, btn.dataset.action);
@@ -387,7 +566,7 @@ async function renderCart(isAuthorized) {
  *
  * @async
  * @param {string} productId - ID товара
- * @param {string} action - Действие: "increase", "decrease" или "remove"
+ * @param {'increase'|'decrease'|'remove'} action - Действие
  * @returns {Promise<void>}
  */
 async function updateCartItem(productId, action) {
@@ -403,7 +582,7 @@ async function updateCartItem(productId, action) {
             body: JSON.stringify({ productId, action })
         });
     }
-    renderCart(true); 
+    renderCart(true);
 }
 
 /**
@@ -459,16 +638,18 @@ function setupDeliveryPage() {
 
 /**
  * Отображение личного кабинета пользователя.
+ * Показывает email, кнопку выхода и список заказов.
  *
+ * @async
  * @param {string} email - Email пользователя
- * @returns {void}
+ * @returns {Promise<void>}
  */
 async function renderProfile(email) {
     appContainer.innerHTML = `
         <div class="profile-container">
             <h2>${t('profile.title')}</h2>
             <p>Email: <strong>${email}</strong></p>
-            <button class="btn" id="logout-btn">${t('profile.logout')}</button>
+            <button class="btn btn-primary" id="logout-btn">${t('profile.logout')}</button>
             <hr>
             <div id="user-orders-section"></div>
         </div>
@@ -491,6 +672,7 @@ async function renderOrders() {
         const response = await fetch('/api/orders', {
             headers: { 'Accept-Language': getCurrentLang() }
         });
+        /** @type {Order[]} */
         const orders = await response.json();
         const statusText = t('profile.status_pending');
         section.innerHTML = `<h3>${t('profile.orders_title')}</h3>` + (orders.length > 0
@@ -515,6 +697,8 @@ async function logout() {
 
 /**
  * Настройка обработчиков форм авторизации и регистрации.
+ * Привязывает обработчики submit к формам входа и регистрации,
+ * а также переключение между ними.
  *
  * @returns {void}
  */
@@ -525,6 +709,15 @@ function setupAuthForms() {
     document.getElementById('to-register')?.addEventListener('click', (e) => { e.preventDefault(); switchAuthMode('register'); });
     document.getElementById('to-login')?.addEventListener('click', (e) => { e.preventDefault(); switchAuthMode('login'); });
 
+    /**
+     * Обработка отправки формы авторизации/регистрации.
+     * При успешном входе проверяет, является ли пользователь админом.
+     *
+     * @async
+     * @param {HTMLFormElement} form - Элемент формы
+     * @param {'login'|'register'} mode - Режим: вход или регистрация
+     * @returns {Promise<void>}
+     */
     const handleAuth = async (form, mode) => {
         form.onsubmit = async (e) => {
             e.preventDefault();
@@ -540,14 +733,135 @@ function setupAuthForms() {
                     if (mode === 'register') {
                         alert(t('auth.register_success'));
                         switchAuthMode('login');
-                    } else navigateTo('catalog');
-                } else alert(t('auth.login_error'));
+                    } else {
+                        /** @type {{ message: string, isAdmin?: boolean }} */
+                        const data = await res.json();
+                        if (data.isAdmin) {
+                            isAdmin = true;
+                            applyPageTexts();
+                        }
+                        navigateTo('catalog');
+                    }
+                } else {
+                    /** @type {{ message: string }} */
+                    const errData = await res.json();
+                    alert(errData.message || t('auth.login_error'));
+                }
             } catch (err) { console.error(err); }
         };
     };
 
     if (regForm) handleAuth(regForm, 'register');
     if (loginForm) handleAuth(loginForm, 'login');
+}
+
+// ==================== АДМИНКА ====================
+
+/**
+ * Отображение формы создания/редактирования товара.
+ * Отдельная страница (не in-cell).
+ * Загружает список изображений из галереи и данные товара (при редактировании).
+ *
+ * @async
+ * @param {string|null} productId - ID товара для редактирования, null для создания
+ * @returns {Promise<void>}
+ */
+async function renderAdminProductForm(productId = null) {
+    if (!isAdmin) {
+        navigateTo('catalog');
+        return;
+    }
+
+    /** @type {Product|null} */
+    let product = null;
+    /** @type {string[]} */
+    let images = [];
+
+    try {
+        const imgRes = await fetch('/api/admin/images', {
+            headers: { 'Accept-Language': getCurrentLang() }
+        });
+        images = await imgRes.json();
+
+        if (productId) {
+            const prodRes = await fetch('/api/products', {
+                headers: { 'Accept-Language': getCurrentLang() }
+            });
+            /** @type {Product[]} */
+            const products = await prodRes.json();
+            product = products.find(p => p.id === productId) || null;
+        }
+    } catch (err) {
+        console.error('Ошибка загрузки данных:', err);
+    }
+
+    appContainer.innerHTML = `
+        <div class="admin-page">
+            ${getAdminProductFormHTML(t, product, images)}
+        </div>
+    `;
+
+    document.getElementById('admin-add-product-btn')?.addEventListener('click', () => {
+        renderAdminProductForm(null);
+    });
+
+    document.getElementById('admin-form-cancel')?.addEventListener('click', () => {
+        navigateTo('catalog');
+    });
+
+    const imageSelect = document.getElementById('admin-prod-image');
+    const imagePreview = document.getElementById('admin-image-preview');
+    if (imageSelect && imagePreview) {
+        imageSelect.addEventListener('change', () => {
+            const val = imageSelect.value;
+            imagePreview.innerHTML = val ? `<img src="${val}" alt="preview">` : '';
+        });
+    }
+
+    const form = document.getElementById('admin-product-form');
+    if (form) {
+        form.onsubmit = async (e) => {
+            e.preventDefault();
+
+            const title = document.getElementById('admin-prod-title').value;
+            const description = document.getElementById('admin-prod-description').value;
+            const price = document.getElementById('admin-prod-price').value;
+            const category = document.getElementById('admin-prod-category').value;
+            const image = document.getElementById('admin-prod-image').value;
+            const count = document.getElementById('admin-prod-count').value;
+            const tagsRaw = document.getElementById('admin-prod-tags').value;
+            const tags = tagsRaw ? tagsRaw.split(',').map(tag => tag.trim()).filter(Boolean) : [];
+
+            const productData = { title, description, price, category, image, count, tags };
+
+            try {
+                let res;
+                if (product) {
+                    res = await fetch(`/api/admin/products/${product.id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                        body: JSON.stringify(productData)
+                    });
+                } else {
+                    res = await fetch('/api/admin/products', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                        body: JSON.stringify(productData)
+                    });
+                }
+
+                if (res.ok) {
+                    navigateTo('catalog');
+                } else {
+                    /** @type {MessageResponse} */
+                    const data = await res.json();
+                    alert(data.message);
+                }
+            } catch (err) {
+                alert('Ошибка сети');
+            }
+        };
+    }
 }
 
 const langResult = initLanguage((newLang) => {
