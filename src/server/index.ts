@@ -45,6 +45,11 @@ const serverMessages: Record<Lang, Record<string, string>> = {
         "admin.product_deleted": "Товар удалён",
         "admin.product_not_found": "Товар не найден",
         "admin.fill_required": "Заполните обязательные поля: название, цена, категория",
+        "review.already_exists": "Вы уже оставляли отзыв к этому товару",
+        "review.created": "Отзыв успешно добавлен",
+        "review.not_found": "Отзыв не найден",
+        "review.forbidden": "Можно удалить только свой отзыв",
+        "review.deleted": "Отзыв удалён",
     },
     en: {
         "product.read_error": "Error reading products",
@@ -80,6 +85,11 @@ const serverMessages: Record<Lang, Record<string, string>> = {
         "admin.product_deleted": "Product deleted",
         "admin.product_not_found": "Product not found",
         "admin.fill_required": "Fill required fields: title, price, category",
+        "review.already_exists": "You have already reviewed this product",
+        "review.created": "Review added successfully",
+        "review.not_found": "Review not found",
+        "review.forbidden": "You can only delete your own review",
+        "review.deleted": "Review deleted",
     }
 };
 
@@ -101,7 +111,7 @@ function msg(req: any, key: string, params?: MessageParams): string {
     return text;
 }
 
-const app = express();
+export const app = express();
 const PORT = 3000;
 
 app.use(express.json());
@@ -612,6 +622,98 @@ const swaggerDocument = {
                             },
                         },
                     },
+                },
+            },
+        },
+        '/api/reviews/:productId': {
+            get: {
+                tags: ['Отзывы'],
+                summary: 'Получить отзывы к товару',
+                description: 'Возвращает массив всех отзывов для указанного товара',
+                parameters: [
+                    {
+                        name: 'productId',
+                        in: 'path',
+                        required: true,
+                        description: 'ID товара',
+                        schema: { type: 'string' },
+                    },
+                ],
+                responses: {
+                    '200': {
+                        description: 'Массив отзывов',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'array',
+                                    items: {
+                                        type: 'object',
+                                        properties: {
+                                            id: { type: 'string' },
+                                            productId: { type: 'string' },
+                                            userId: { type: 'string' },
+                                            userName: { type: 'string' },
+                                            rating: { type: 'number', minimum: 1, maximum: 5 },
+                                            comment: { type: 'string' },
+                                            date: { type: 'string' },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    '404': { description: 'Товар не найден' },
+                },
+            },
+        },
+        '/api/reviews': {
+            post: {
+                tags: ['Отзывы'],
+                summary: 'Добавить отзыв',
+                description: 'Оставляет отзыв и оценку к товару (только для авторизованных)',
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['productId', 'rating'],
+                                properties: {
+                                    productId: { type: 'string', example: '1' },
+                                    rating: { type: 'number', minimum: 1, maximum: 5, example: 5 },
+                                    comment: { type: 'string', example: 'Отличный товар!' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'Отзыв создан' },
+                    '400': { description: 'Не заполнены обязательные поля или отзыв уже существует' },
+                    '401': { description: 'Не авторизован' },
+                    '404': { description: 'Товар не найден' },
+                },
+            },
+        },
+        '/api/reviews/:reviewId': {
+            delete: {
+                tags: ['Отзывы'],
+                summary: 'Удалить отзыв',
+                description: 'Удаляет свой отзыв (только для авторизованных)',
+                parameters: [
+                    {
+                        name: 'reviewId',
+                        in: 'path',
+                        required: true,
+                        description: 'ID отзыва',
+                        schema: { type: 'string' },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'Отзыв удалён' },
+                    '401': { description: 'Не авторизован' },
+                    '403': { description: 'Можно удалить только свой отзыв' },
+                    '404': { description: 'Отзыв не найден' },
                 },
             },
         },
@@ -1141,6 +1243,114 @@ app.get('/api/products/mixed', async (req, res) => {
         const products = await db.read('products');
         res.json(products);
     }
+});
+
+// ==================== ОТЗЫВЫ И ОЦЕНКИ ====================
+
+/**
+ * GET /api/reviews/:productId
+ * Получение всех отзывов для товара.
+ *
+ * @name GetReviews
+ * @route {GET} /api/reviews/:productId
+ * @routeparam {string} productId - ID товара
+ * @response {Review[]} 200 - Массив отзывов
+ * @response {Object} 404 - Товар не найден
+ */
+app.get('/api/reviews/:productId', async (req, res) => {
+    const { productId } = req.params;
+
+    const products = await db.read('products');
+    const product = products.find((p: any) => p.id === productId);
+    if (!product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
+
+    const allReviews = await db.read('reviews');
+    const productReviews = (allReviews as any[]).filter((r: any) => r.productId === productId);
+    res.json(productReviews);
+});
+
+/**
+ * POST /api/reviews
+ * Добавление отзыва и оценки к товару (только для авторизованных).
+ *
+ * @name AddReview
+ * @route {POST} /api/reviews
+ * @bodyparam {string} productId - ID товара
+ * @bodyparam {number} rating - Оценка (1-5)
+ * @bodyparam {string} comment - Текст комментария
+ * @response {Object} 201 - Отзыв создан
+ * @response {Object} 400 - Не заполнены обязательные поля
+ * @response {Object} 401 - Не авторизован
+ * @response {Object} 404 - Товар не найден
+ */
+app.post('/api/reviews', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
+
+    const { productId, rating, comment } = req.body;
+    if (!productId || !rating) {
+        return res.status(400).json({ message: "productId и rating обязательны" });
+    }
+
+    const products = await db.read('products');
+    const product = products.find((p: any) => p.id === productId);
+    if (!product) return res.status(404).json({ message: msg(req, "cart.product_not_found") });
+
+    const allReviews = await db.read('reviews') as any[];
+
+    // Проверяем, не оставлял ли пользователь уже отзыв
+    const existingIndex = allReviews.findIndex((r: any) => r.productId === productId && r.userId === userEmail);
+    if (existingIndex !== -1) {
+        return res.status(400).json({ message: msg(req, "review.already_exists") });
+    }
+
+    const newReview = {
+        id: Date.now().toString(),
+        productId,
+        userId: userEmail,
+        userName: userEmail,
+        rating: Math.min(5, Math.max(1, Number(rating))),
+        comment: comment || '',
+        date: new Date().toLocaleString('ru-RU')
+    };
+
+    allReviews.push(newReview);
+    await db.write('reviews', allReviews);
+
+    res.status(201).json({ message: msg(req, "review.created"), review: newReview });
+});
+
+/**
+ * DELETE /api/reviews/:reviewId
+ * Удаление своего отзыва (только для авторизованных).
+ *
+ * @name DeleteReview
+ * @route {DELETE} /api/reviews/:reviewId
+ * @routeparam {string} reviewId - ID отзыва
+ * @response {Object} 200 - Отзыв удалён
+ * @response {Object} 401 - Не авторизован
+ * @response {Object} 403 - Можно удалить только свой отзыв
+ * @response {Object} 404 - Отзыв не найден
+ */
+app.delete('/api/reviews/:reviewId', async (req, res) => {
+    const userEmail = req.cookies[SESSION_COOKIE_NAME];
+    if (!userEmail) return res.status(401).json({ message: msg(req, "auth.unauthorized") });
+
+    const { reviewId } = req.params;
+    const allReviews = await db.read('reviews') as any[];
+    const index = allReviews.findIndex((r: any) => r.id === reviewId);
+
+    if (index === -1) {
+        return res.status(404).json({ message: msg(req, "review.not_found") });
+    }
+
+    if (allReviews[index].userId !== userEmail) {
+        return res.status(403).json({ message: msg(req, "review.forbidden") });
+    }
+
+    allReviews.splice(index, 1);
+    await db.write('reviews', allReviews);
+    res.json({ message: msg(req, "review.deleted") });
 });
 
 // ==================== АДМИНСКИЕ API ====================
