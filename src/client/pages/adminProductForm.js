@@ -16,7 +16,12 @@ export const getAdminProductFormHTML = (t, product = null, images = []) => {
     const count = isEdit ? product.count : '';
     const tags = isEdit && product.tags ? product.tags.join(', ') : '';
 
-    const imageOptions = images.map(img => {
+    // Если у товара есть изображение, которого нет в списке — добавляем его
+    const allImages = [...images];
+    if (image && !allImages.includes(image.replace('/images/', ''))) {
+        allImages.push(image.replace('/images/', ''));
+    }
+    const imageOptions = allImages.map(img => {
         const path = `/images/${img}`;
         return `<option value="${path}" ${image === path ? 'selected' : ''}>${img}</option>`;
     }).join('');
@@ -52,12 +57,12 @@ export const getAdminProductFormHTML = (t, product = null, images = []) => {
                 <div class="form-group">
                     <label>${t('admin.field_image')}</label>
                     <div class="image-selector">
-                        <select id="admin-prod-image">
-                            <option value="">${t('admin.select_image')}</option>
-                            ${imageOptions}
-                        </select>
-                        <div class="image-preview" id="admin-image-preview">
+                        <div class="image-preview clickable" id="admin-image-preview">
                             ${image ? `<img src="${image}" alt="preview">` : ''}
+                            <div class="image-preview-overlay" id="image-upload-overlay">
+                                <span>📷 ${t('admin.select_image')}</span>
+                            </div>
+                            <input type="file" id="admin-prod-image-upload" accept="image/*">
                         </div>
                     </div>
                 </div>

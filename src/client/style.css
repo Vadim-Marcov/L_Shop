@@ -495,12 +495,64 @@ body {
     align-items: center;
     justify-content: center;
     overflow: hidden;
+    position: relative;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.image-preview:hover {
+    border-color: var(--primary-color);
+    background-color: rgba(44, 62, 80, 0.04);
 }
 
 .image-preview img {
     max-width: 100%;
     max-height: 200px;
     object-fit: contain;
+}
+
+.image-preview input[type="file"] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.image-preview-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.45);
+    color: white;
+    font-size: 0.95rem;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: 6px;
+}
+
+.image-preview:hover .image-preview-overlay,
+.image-preview:not(:has(img)) .image-preview-overlay {
+    opacity: 1;
+}
+
+.image-preview:has(img) .image-preview-overlay {
+    opacity: 0;
+}
+
+.image-preview:hover:has(img) .image-preview-overlay {
+    opacity: 1;
 }
 
 /* Действия формы (кнопки внизу) */
@@ -591,5 +643,275 @@ body {
     .header-container {
         flex-direction: column;
         gap: 15px;
+    }
+}
+/* ==================== PRODUCT PAGE ==================== */
+
+.product-page {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.btn-back {
+    background: none;
+    border: 1px solid #ddd;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    margin-bottom: 20px;
+    color: var(--text-color);
+    width: auto;
+    text-transform: none;
+    font-weight: normal;
+}
+
+.btn-back:hover {
+    border-color: var(--primary-color);
+    background-color: rgba(44, 62, 80, 0.05);
+}
+
+.product-detail {
+    display: flex;
+    gap: 30px;
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+    margin-bottom: 30px;
+}
+
+.product-detail-image {
+    flex: 0 0 300px;
+}
+
+.product-detail-image img {
+    width: 100%;
+    height: 300px;
+    object-fit: cover;
+    border-radius: 10px;
+}
+
+.product-detail-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.product-detail-info h2 {
+    color: var(--primary-color);
+    font-size: 1.6rem;
+}
+
+.product-description {
+    color: #666;
+    font-size: 1rem;
+}
+
+.product-price {
+    font-size: 1.4rem;
+    color: var(--text-color);
+}
+
+.product-stock {
+    font-size: 0.9rem;
+    color: #27ae60;
+}
+
+.product-actions {
+    margin-top: auto;
+}
+
+.product-actions .buy-btn {
+    width: auto;
+    padding: 12px 30px;
+}
+
+/* ==================== REVIEWS ==================== */
+
+.reviews-section {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+}
+
+.reviews-section h3 {
+    color: var(--primary-color);
+    font-size: 1.3rem;
+    margin-bottom: 15px;
+}
+
+.reviews-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #eee;
+}
+
+.reviews-avg-rating {
+    font-size: 1.4rem;
+    color: #f39c12;
+    letter-spacing: 2px;
+}
+
+.reviews-avg-value {
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: var(--text-color);
+}
+
+.reviews-count {
+    color: #999;
+    font-size: 0.9rem;
+}
+
+.reviews-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.reviews-empty {
+    color: #999;
+    font-style: italic;
+    text-align: center;
+    padding: 20px;
+}
+
+.review-card {
+    padding: 15px;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    background: #fafafa;
+}
+
+.review-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+}
+
+.review-user {
+    font-weight: 600;
+    color: var(--primary-color);
+}
+
+.review-rating {
+    color: #f39c12;
+    letter-spacing: 1px;
+    font-size: 0.95rem;
+}
+
+.review-date {
+    color: #999;
+    font-size: 0.8rem;
+    margin-left: auto;
+}
+
+.review-comment {
+    color: #555;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.review-card .review-delete-btn {
+    margin-top: 8px;
+    font-size: 0.8rem;
+    padding: 4px 10px;
+}
+
+.review-form-container {
+    border-top: 1px solid #eee;
+    padding-top: 20px;
+}
+
+.review-form-container h4 {
+    color: var(--primary-color);
+    margin-bottom: 12px;
+}
+
+.review-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 500px;
+}
+
+.review-form .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.review-form label {
+    font-weight: 600;
+    color: var(--primary-color);
+    font-size: 0.9rem;
+}
+
+.review-form textarea {
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    outline: none;
+    font-family: inherit;
+    resize: vertical;
+}
+
+.review-form textarea:focus {
+    border-color: var(--primary-color);
+}
+
+.review-form .btn-primary {
+    width: auto;
+    padding: 10px 24px;
+}
+
+.rating-select {
+    display: flex;
+    gap: 4px;
+    font-size: 1.8rem;
+    cursor: pointer;
+}
+
+.rating-star {
+    color: #ddd;
+    transition: color 0.15s ease, transform 0.15s ease;
+    line-height: 1;
+}
+
+.rating-star:hover,
+.rating-star.active {
+    color: #f39c12;
+    transform: scale(1.1);
+}
+
+.review-already {
+    color: #27ae60;
+    font-style: italic;
+}
+
+.reviews-login-msg {
+    color: #999;
+    font-style: italic;
+}
+
+@media (max-width: 600px) {
+    .product-detail {
+        flex-direction: column;
+    }
+    .product-detail-image {
+        flex: none;
+    }
+    .product-detail-image img {
+        height: 200px;
     }
 }
