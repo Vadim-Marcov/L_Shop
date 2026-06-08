@@ -65,6 +65,7 @@ import { getAuthHTML } from './pages/authTemplate.js';
 import { cartHTML } from './pages/cartTemplate.js';
 import { deliveryHTML } from './pages/deliveryTemplate.js';
 import { getAdminProductFormHTML } from './pages/adminProductForm.js';
+import { getProductPageHTML } from './pages/productPage.js';
 import { initLanguage, confirmLanguage, switchLanguage, t, getCurrentLang, getCurrentCountry } from './i18n/i18n.js';
 
 /** @type {HTMLElement} */
@@ -340,6 +341,16 @@ async function loadProducts() {
             setupBuyButtons();
             setupLikeButtons();
             setupAdminCardButtons();
+
+            // Клик по карточке товара → страница товара с отзывами
+            container.querySelectorAll('.product-card').forEach(card => {
+                card.style.cursor = 'pointer';
+                card.addEventListener('click', (e) => {
+                    // Не открывать при клике на кнопки
+                    if (e.target.closest('button')) return;
+                    renderProductPage(card.dataset.productId);
+                });
+            });
         };
 
         if (searchInput) searchInput.addEventListener('input', applyAllFilters);
@@ -391,6 +402,127 @@ function setupAdminCardButtons() {
             }
         };
     });
+}
+
+/**
+ * Загрузка и отображение страницы товара с отзывами.
+ * Загружает товар, отзывы, рассчитывает среднюю оценку.
+ * Рендерит страницу и привязывает обработчики для формы отзыва.
+ *
+ * @async
+ * @param {string} productId - ID товара
+ * @returns {Promise<void>}
+ */
+async function renderProductPage(productId) {
+    try {
+        const authStatus = await checkAuth();
+        window._currentUserEmail = authStatus.email || '';
+
+        const [prodRes, reviewsRes] = await Promise.all([
+            fetch('/api/products', { headers: { 'Accept-Language': getCurrentLang() } }),
+            fetch(`/api/reviews/${productId}`, { headers: { 'Accept-Language': getCurrentLang() } })
+        ]);
+
+        /** @type {Product[]} */
+        const products = await prodRes.json();
+        const product = products.find(p => p.id === productId);
+
+        if (!product) {
+            appContainer.innerHTML = `<p>${t('catalog.load_error')}</p>`;
+            return;
+        }
+
+        /** @type {Array} */
+        const reviews = await reviewsRes.json();
+        const avgRating = reviews.length > 0
+            ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+            : 0;
+
+        const userReviewed = authStatus.authorized && reviews.some(r => r.userId === authStatus.email);
+
+        appContainer.innerHTML = getProductPageHTML(t, product, reviews, avgRating, authStatus.authorized, isAdmin, userReviewed);
+
+        document.getElementById('back-to-catalog')?.addEventListener('click', () => navigateTo('catalog'));
+
+        // Кнопка "В корзину" на странице товара
+        document.querySelector('.buy-btn')?.addEventListener('click', async () => {
+            if (!authStatus.authorized) { navigateTo('auth'); return; }
+            const res = await fetch('/api/cart', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                body: JSON.stringify({ productId })
+            });
+            const data = await res.json();
+            alert(data.message);
+        });
+
+        // Админские кнопки
+        if (isAdmin) {
+            document.querySelector('.btn-edit')?.addEventListener('click', () => renderAdminProductForm(productId));
+            document.querySelector('.btn-delete')?.addEventListener('click', async () => {
+                if (!confirm(t('admin.delete_confirm'))) return;
+                const res = await fetch(`/api/admin/products/${productId}`, {
+                    method: 'DELETE',
+                    headers: { 'Accept-Language': getCurrentLang() }
+                });
+                if (res.ok) navigateTo('catalog');
+            });
+        }
+
+        // Звёзды рейтинга
+        const ratingStars = document.querySelectorAll('.rating-star');
+        const ratingInput = document.getElementById('review-rating');
+        ratingStars.forEach(star => {
+            star.addEventListener('click', () => {
+                const val = Number(star.dataset.value);
+                ratingInput.value = val;
+                ratingStars.forEach((s, i) => {
+                    s.textContent = i < val ? '★' : '☆';
+                    s.classList.toggle('active', i < val);
+                });
+            });
+        });
+
+        // Удаление своего отзыва
+        document.querySelectorAll('.review-delete-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const reviewId = btn.dataset.reviewId;
+                if (!confirm(t('review.delete_confirm') || 'Удалить отзыв?')) return;
+                const res = await fetch(`/api/reviews/${reviewId}`, {
+                    method: 'DELETE',
+                    headers: { 'Accept-Language': getCurrentLang() }
+                });
+                if (res.ok) renderProductPage(productId);
+            });
+        });
+
+        // Форма отзыва
+        const reviewForm = document.getElementById('review-form');
+        if (reviewForm) {
+            reviewForm.onsubmit = async (e) => {
+                e.preventDefault();
+                const rating = Number(document.getElementById('review-rating').value);
+                const comment = document.getElementById('review-comment').value;
+                if (rating < 1) { alert(t('reviews.rating') + ' 1-5'); return; }
+
+                const res = await fetch('/api/reviews', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept-Language': getCurrentLang() },
+                    body: JSON.stringify({ productId, rating, comment })
+                });
+
+                if (res.ok) {
+                    renderProductPage(productId);
+                } else {
+                    const data = await res.json();
+                    alert(data.message);
+                }
+            };
+        }
+    } catch (err) {
+        console.error('Ошибка загрузки товара:', err);
+        appContainer.innerHTML = `<p>${t('catalog.load_error')}</p>`;
+    }
 }
 
 /**
@@ -809,12 +941,20 @@ async function renderAdminProductForm(productId = null) {
         navigateTo('catalog');
     });
 
-    const imageSelect = document.getElementById('admin-prod-image');
+    let uploadedImageData = null;
+
+    const imageUpload = document.getElementById('admin-prod-image-upload');
     const imagePreview = document.getElementById('admin-image-preview');
-    if (imageSelect && imagePreview) {
-        imageSelect.addEventListener('change', () => {
-            const val = imageSelect.value;
-            imagePreview.innerHTML = val ? `<img src="${val}" alt="preview">` : '';
+    if (imageUpload && imagePreview) {
+        imageUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                uploadedImageData = ev.target.result;
+                imagePreview.innerHTML = `<img src="${uploadedImageData}" alt="preview">`;
+            };
+            reader.readAsDataURL(file);
         });
     }
 
@@ -827,12 +967,14 @@ async function renderAdminProductForm(productId = null) {
             const description = document.getElementById('admin-prod-description').value;
             const price = document.getElementById('admin-prod-price').value;
             const category = document.getElementById('admin-prod-category').value;
-            const image = document.getElementById('admin-prod-image').value;
             const count = document.getElementById('admin-prod-count').value;
             const tagsRaw = document.getElementById('admin-prod-tags').value;
             const tags = tagsRaw ? tagsRaw.split(',').map(tag => tag.trim()).filter(Boolean) : [];
 
-            const productData = { title, description, price, category, image, count, tags };
+            const productData = { title, description, price, category, count, tags };
+            if (uploadedImageData) {
+                productData.image = uploadedImageData;
+            }
 
             try {
                 let res;

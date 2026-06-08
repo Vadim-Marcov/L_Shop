@@ -1,1 +1,43 @@
-[]
+{
+  "admin@admin": {
+    "tags": {},
+    "likedProducts": [],
+    "viewHistory": [],
+    "lastVisit": 1780915248978
+  },
+  "vadimmrcv208@gmail.com": {
+    "tags": {
+      "аксессуары": {
+        "weight": 1,
+        "lastInteraction": 1780915046035
+      },
+      "головной-убор": {
+        "weight": 1,
+        "lastInteraction": 1780915046035
+      },
+      "программирование": {
+        "weight": 1,
+        "lastInteraction": 1780915046035
+      },
+      "средний-ценовой": {
+        "weight": 1,
+        "lastInteraction": 1780915046035
+      },
+      "кепка": {
+        "weight": 1,
+        "lastInteraction": 1780915046035
+      }
+    },
+    "likedProducts": [
+      "3"
+    ],
+    "viewHistory": [],
+    "lastVisit": 1780915053163
+  },
+  "vadimmrcv207@gmail.com": {
+    "tags": {},
+    "likedProducts": [],
+    "viewHistory": [],
+    "lastVisit": 1780915132450
+  }
+}

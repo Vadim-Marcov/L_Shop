@@ -17,7 +17,8 @@ function getEffectiveWeight(tagWeight: TagWeight): number {
 }
 
 async function getUserRecs(email: string): Promise<UserRecommendation> {
-    const allRecs = await db.read(RECOMMENDATIONS_FILE) as Record<string, UserRecommendation>;
+    const raw = await db.read(RECOMMENDATIONS_FILE);
+    const allRecs: Record<string, UserRecommendation> = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     if (allRecs[email]) {
         return allRecs[email];
     }
@@ -25,7 +26,8 @@ async function getUserRecs(email: string): Promise<UserRecommendation> {
 }
 
 async function saveUserRecs(email: string, recs: UserRecommendation): Promise<void> {
-    const allRecs = await db.read(RECOMMENDATIONS_FILE) as Record<string, UserRecommendation>;
+    const raw = await db.read(RECOMMENDATIONS_FILE);
+    const allRecs: Record<string, UserRecommendation> = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     allRecs[email] = recs;
     await db.write(RECOMMENDATIONS_FILE, allRecs);
 }
@@ -132,6 +134,10 @@ export async function getRecommendations(email: string, allProducts: Product[]):
     recs.tags = cleanupDeadTags(recs.tags);
     await saveUserRecs(email, recs);
 
+    // Если у пользователя нет тегов с положительным весом — рекомендаций нет
+    const hasRecs = Object.values(recs.tags).some(tw => getEffectiveWeight(tw) > 0.01);
+    if (!hasRecs) return [];
+
     const likedSet = new Set(recs.likedProducts);
 
     const candidates = allProducts.filter(p => !likedSet.has(p.id) && p.inStock);
@@ -150,16 +156,18 @@ export async function getRecommendations(email: string, allProducts: Product[]):
 export function mixWithRecommendations(allProducts: Product[], recommended: Product[]): Product[] {
     if (recommended.length === 0) return allProducts;
 
-    const recSet = new Set(recommended.map(p => p.id));
-
-    const regular = allProducts.filter(p => !recSet.has(p.id));
-
-    const maxRecCount = Math.ceil(allProducts.length * MAX_RECOMMENDATION_RATIO);
+    // Ограничиваем количество рекомендаций, чтобы они не забивали всю ленту
+    const maxRecCount = Math.max(1, Math.ceil(allProducts.length * MAX_RECOMMENDATION_RATIO));
     const recToInsert = recommended.slice(0, maxRecCount);
+    const recSet = new Set(recToInsert.map(p => p.id));
+
+    // Обычные товары — все, кроме тех, что уже вставлены как рекомендации
+    const regular = allProducts.filter(p => !recSet.has(p.id));
 
     const result: Product[] = [];
     let recIndex = 0;
 
+    // Вставляем рекомендации через равные интервалы среди обычных товаров
     const interval = regular.length > 0 && recToInsert.length > 0
         ? Math.max(2, Math.floor(regular.length / recToInsert.length))
         : Infinity;
@@ -173,6 +181,7 @@ export function mixWithRecommendations(allProducts: Product[], recommended: Prod
         }
     }
 
+    // Оставшиеся рекомендации — в конец
     while (recIndex < recToInsert.length) {
         result.push(recToInsert[recIndex]);
         recIndex++;
